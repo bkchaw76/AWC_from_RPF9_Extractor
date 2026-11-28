@@ -9,6 +9,10 @@ struct Station: Codable, Identifiable {
 }
 struct NextSong: Codable { let title: String?; let artist: String? }
 struct Now: Codable {
+    let kind: String?
+    var isMusic: Bool { ["song","music","track"].contains((kind ?? "song").lowercased()) }
+    var displayTitle: String? { if isMusic { return title }; switch (kind ?? "").lowercased() { case "talk": return "Talk"; case "ad","ads","advertisement": return "Advertisement"; case "jingle","jingles": return "Station jingle"; case "dj","voice","voiceover": return "DJ voice-over"; case "news": return "News"; default: return kind?.replacingOccurrences(of:"_",with:" ").capitalized } }
+    var displayArtist: String? { isMusic ? artist : nil }
     let start: Double?
     let end: Double?
     let next_song: NextSong?
@@ -131,7 +135,7 @@ struct Now: Codable {
         if let u = url(base,path(s)+"/now"), let d = try? await data(u), let n = try? JSONDecoder().decode(Now.self,from:d), token == revision { now = n }
         guard token == revision else { return }
         let logo = "/api/logo/"+(s.name.addingPercentEncoding(withAllowedCharacters:.alphanumerics) ?? "")
-        let target = album ? (now?.artwork ?? logo) : logo
+        let target = album && (now?.isMusic ?? false) ? (now?.artwork ?? logo) : logo
         if let u = url(base,target), u != artURL {
             let d = try? await data(u)
             guard token == revision else { return }
@@ -139,7 +143,7 @@ struct Now: Codable {
             else if let fallback = url(base,logo), let d = try? await data(fallback), token == revision { art = UIImage(data:d) }
         }
         guard token == revision else { return }
-        var info:[String:Any] = [MPMediaItemPropertyTitle:now?.title ?? s.name,MPMediaItemPropertyArtist:now?.artist ?? "",MPMediaItemPropertyAlbumTitle:s.name,MPNowPlayingInfoPropertyIsLiveStream:true,MPNowPlayingInfoPropertyPlaybackRate:playing ? 1.0 : 0.0]
+        var info:[String:Any] = [MPMediaItemPropertyTitle:now?.displayTitle ?? s.name,MPMediaItemPropertyArtist:now?.displayArtist ?? "",MPMediaItemPropertyAlbumTitle:s.name,MPNowPlayingInfoPropertyIsLiveStream:true,MPNowPlayingInfoPropertyPlaybackRate:playing ? 1.0 : 0.0]
         if let art { info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize:art.size){_ in art} }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
@@ -190,7 +194,7 @@ struct ContentView: View {
                 }
                 HStack(spacing:13) {
                     Button { if r.selected != nil { expanded=true } } label: {
-                        HStack { artwork(r.selected.flatMap{r.logos[$0.name]},size:58);VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text(r.now?.title ?? "Live radio").font(.caption).foregroundStyle(.secondary).lineLimit(1)};Spacer() }
+                        HStack { artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:58);VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text(r.now?.displayTitle ?? "Live radio").font(.caption).foregroundStyle(.secondary).lineLimit(1)};Spacer() }
                     }.buttonStyle(.plain)
                     Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).background(coral).foregroundStyle(.black).clipShape(Circle())}.buttonStyle(.plain)
                 }.padding(12).background(Color(red:0.11,green:0.133,blue:0.188)).clipShape(RoundedRectangle(cornerRadius:12))
@@ -214,10 +218,10 @@ struct ContentView: View {
                             Spacer()
                             Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(Color(red:1,green:0.81,blue:0.41)).frame(width:48,height:48)}
                         }.buttonStyle(.plain)
-                        Button {r.toggleArt()} label:{artwork(r.art ?? r.selected.flatMap{r.logos[$0.name]},size:min(geo.size.width-48,geo.size.height*0.36)).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
+                        Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(geo.size.width-48,geo.size.height*0.36)).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28))
-                        Text(r.now?.title ?? "").font(.title3.bold()).multilineTextAlignment(.center)
-                        Text(r.now?.artist ?? "").foregroundStyle(.secondary)
+                        Text(r.now?.displayTitle ?? "").font(.title3.bold()).multilineTextAlignment(.center)
+                        Text(r.now?.displayArtist ?? "").foregroundStyle(.secondary)
                         TimelineView(.periodic(from:.now,by:1)){ context in
                             let duration=max(0,(r.now?.end ?? 0)-(r.now?.start ?? 0))
                             let elapsed=min(duration,max(0,context.date.timeIntervalSince1970-(r.now?.start ?? 0)))
