@@ -248,8 +248,10 @@ struct ContentView: View {
                         }.buttonStyle(.plain)
                         Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(geo.size.width-48,max(80, min(geo.size.height*0.34, geo.size.height-440)))).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7)
-                        Text(r.now?.displayTitle ?? "").font(.system(size:21,weight:.bold)).bold().multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
-                        Text(r.now?.displayArtist ?? "").foregroundStyle(.secondary).lineLimit(1)
+                        VStack(spacing: 3) {
+                            Text(r.now?.displayTitle ?? "").font(.system(size:21,weight:.bold)).bold().multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
+                            Text(r.now?.displayArtist ?? "").foregroundStyle(.secondary).lineLimit(1)
+                        }
                         TimelineView(.periodic(from:.now,by:1)){ context in
                             let duration=max(0,(r.now?.end ?? 0)-(r.now?.start ?? 0))
                             let elapsed=min(duration,max(0,context.date.timeIntervalSince1970-(r.now?.start ?? 0)))
