@@ -25,9 +25,18 @@ from awc_radio import Schedule, load_index, make_index, cache_dir, extract_track
 GAME = Path(os.getenv("GAME_DIR", "/game"))
 RPF = GAME / "audio.rpf"
 POOL = GAME / "data/ttdb/ui/ttdb_ui.ttpf"
+BITRATES = ("128", "192", "256", "320")
 BITRATE = os.getenv("RADIO_BITRATE", "128")
-if BITRATE not in ("128", "192", "256"):
-    raise ValueError("RADIO_BITRATE must be 128, 192 or 256")
+if BITRATE not in BITRATES:
+    raise ValueError("RADIO_BITRATE must be 128, 192, 256 or 320")
+BITRATE_FILE = Path(os.environ["APPDATA"]) / "stream-bitrate.json"
+bitrate_lock = threading.Lock()
+try:
+    saved_bitrate = json.loads(BITRATE_FILE.read_text())["bitrate"]
+    if saved_bitrate in BITRATES:
+        BITRATE = saved_bitrate
+except (OSError, ValueError, KeyError, TypeError):
+    pass
 CONTENT = os.getenv("RADIO_CONTENT", "ads,news,dj,talk,jingles").split(",")
 DJ = os.getenv("RADIO_DJ", "true").lower() in ("1", "true", "yes")
 DJ_GAIN_FILE = Path(os.environ["APPDATA"]) / "dj-gain.json"
@@ -891,6 +900,29 @@ def app_icon():
 @app.get("/api/settings")
 def settings():
     return {"bitrate": BITRATE, "dj": DJ, "content": CONTENT, "dj_gain_db": DJ_GAIN_DB}
+
+@app.post("/api/settings/bitrate")
+def set_bitrate(request: Request, bitrate: int):
+    global BITRATE
+    host = request.headers.get("host", "")
+    remote = bool(request.headers.get("x-awc-remote") or request.headers.get("x-forwarded-for") or request.headers.get("forwarded"))
+    origin = ("https://" if remote or request.url.scheme == "https" else "http://") + host
+    if request.headers.get("origin") != origin:
+        raise HTTPException(403, "Invalid origin")
+    value = str(bitrate)
+    if value not in BITRATES:
+        raise HTTPException(400, "Choose 128, 192, 256 or 320 kbps")
+    with bitrate_lock:
+        BITRATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = BITRATE_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"bitrate": value}))
+        tmp.replace(BITRATE_FILE)
+        with hubs_lock:
+            if BITRATE != value:
+                BITRATE = value
+                for hub in hubs.values():
+                    hub.stop.set()
+    return {"bitrate": BITRATE}
 
 @app.post("/api/settings/dj-gain")
 def set_dj_gain(request: Request, gain_db: int):
