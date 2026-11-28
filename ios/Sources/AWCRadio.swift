@@ -228,6 +228,7 @@ struct ContentView: View {
     @State private var settings = false
     @State private var onlyFavorites = false
     @State private var expanded = false
+    @GestureState private var playerDrag: CGFloat = 0
     @State private var search = ""
     @State private var sleepMenu = false
     @State private var diagnostics = false
@@ -310,6 +311,22 @@ struct ContentView: View {
                     Spacer(minLength:0)
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }
+            .contentShape(Rectangle())
+            .offset(y: playerDrag)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 18)
+                    .updating($playerDrag) { value, state, _ in
+                        if value.translation.height > 0 && abs(value.translation.height) > abs(value.translation.width) {
+                            state = value.translation.height
+                        }
+                    }
+                    .onEnded { value in
+                        if value.translation.height > 0 && abs(value.translation.height) > abs(value.translation.width) && (value.translation.height > 110 || value.predictedEndTranslation.height > 220) {
+                            expanded = false
+                        }
+                    }
+            )
+            .animation(.interactiveSpring(), value: playerDrag)
         }.preferredColorScheme(.dark).alert("Stream health",isPresented:$diagnostics){Button("OK",role:.cancel){}} message:{Text(r.streamDiagnostics)}.confirmationDialog("Sleep timer",isPresented:$sleepMenu){ForEach([0,15,30,60,90],id:\.self){minutes in Button(minutes==0 ? "Off":"\(minutes) minutes"){sleepTask?.cancel();sleepLabel=minutes==0 ? "Sleep timer":"Sleep in \(minutes) min";if minutes>0 {sleepTask=Task {try? await Task.sleep(nanoseconds:UInt64(minutes)*60_000_000_000);if !Task.isCancelled {r.pause();sleepLabel="Sleep timer"}}}}}}
     }
     private var settingsView: some View {
