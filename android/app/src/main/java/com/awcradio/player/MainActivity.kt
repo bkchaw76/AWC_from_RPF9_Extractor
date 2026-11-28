@@ -70,9 +70,10 @@ class MainActivity : Activity() {
  private var busy=false
  private fun base()=activeBase.ifEmpty{local()}
  private fun enc(s:String)=URLEncoder.encode(s,"UTF-8").replace("+","%20")
- private fun request(path:String,b:String=base()):ByteArray {
+ private fun request(path:String,b:String=base(),post:Boolean=false):ByteArray {
   val c=URL(b+path).openConnection() as HttpURLConnection
   c.connectTimeout=5000;c.readTimeout=5000;c.instanceFollowRedirects=false
+  if(post){c.requestMethod="POST";c.setRequestProperty("Origin",b)}
   if(b.startsWith("https://") && b==remote()) {
    val u=prefs.getString("user","awcradio") ?: ""
    if(u.isNotEmpty()) c.setRequestProperty("Authorization","Basic "+android.util.Base64.encodeToString((u+":"+(prefs.getString("pass","") ?: "")).toByteArray(),android.util.Base64.NO_WRAP))
@@ -181,6 +182,10 @@ class MainActivity : Activity() {
    override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){updateRates(quality.selectedItem as? Int ?: rate())}
    override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
   }
+  val boost=Switch(this).apply{text="DJ voice-over boost (+4 dB)";isEnabled=false};box.addView(boost)
+  val boostStatus=TextView(this).apply{text="Reading server setting…";setPadding(dp(8),dp(4),dp(8),dp(8))};box.addView(boostStatus)
+  val boostServer=base()
+  worker.execute{try{val gain=JSONObject(String(request("/api/settings",boostServer))).getInt("dj_gain_db");runOnUiThread{boost.isChecked=gain==4;boost.isEnabled=true;boostStatus.text="Shared server setting • applies to all listeners";boost.setOnCheckedChangeListener{_,checked->boost.isEnabled=false;worker.execute{try{val actual=JSONObject(String(request("/api/settings/dj-gain?gain_db="+(if(checked)4 else 0),boostServer,true))).getInt("dj_gain_db");runOnUiThread{boost.isEnabled=true;boostStatus.text=if(actual==4)"DJ boost enabled (+4 dB)" else "DJ boost off"}}catch(e:Exception){runOnUiThread{boost.isEnabled=false;boostStatus.text="Update failed; reopen settings to retry"}}}}}}catch(e:Exception){runOnUiThread{boostStatus.text="DJ boost unavailable on server"}}}}
   android.app.AlertDialog.Builder(this).setTitle("Server settings").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
    val b=url.text.toString().trim().trimEnd('/')
    val parsed=try{URL(b)}catch(e:Exception){null}
