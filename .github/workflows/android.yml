@@ -24,6 +24,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Generate launcher icons from main
+        run: |
+          git fetch origin main
+          git show FETCH_HEAD:icon.jpg > /tmp/vi-icon.jpg
+          python3 -m pip install --break-system-packages pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageOps
+          from pathlib import Path
+          im=Image.open("/tmp/vi-icon.jpg").convert("RGB")
+          for density,size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
+              p=Path("android/app/src/main/res/mipmap-"+density);p.mkdir(parents=True,exist_ok=True)
+              ImageOps.fit(im,(size,size)).save(p/"vi_radio.png")
+          PY
       - run: gradle -p android :app:assembleDebug --stacktrace
       - run: |
           mkdir -p dist
