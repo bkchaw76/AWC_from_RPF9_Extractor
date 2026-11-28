@@ -272,17 +272,15 @@ struct ContentView: View {
                 Text(r.status == "Ready" ? "\(r.stations.count) stations ready" : r.status).font(.subheadline).foregroundStyle(.secondary)
                 HStack { tab("Radio",active:!onlyFavorites){onlyFavorites=false};tab("★ Favourites",active:onlyFavorites){onlyFavorites=true};tab("Settings",active:false){settings=true} }
                 TextField("Find a station",text:$search).padding(12).modifier(MiniPlayerGlass())
-                Spacer(minLength:0)
-            }.padding(18).zIndex(1)
+            }.padding(18).frame(maxHeight:.infinity,alignment:.top).zIndex(1)
             VStack {
-                Spacer(minLength:0)
                 HStack(spacing:13) {
                     Button { if r.selected != nil { expanded=true } } label: {
-                        HStack { artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:52).clipShape(RoundedRectangle(cornerRadius:12));VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text([r.now?.displayTitle ?? "Live radio",r.now?.displayArtist ?? ""].filter{ !$0.isEmpty }.joined(separator:" — ")).font(.subheadline.weight(.regular)).foregroundStyle(Color(red:0.65,green:0.68,blue:0.74)).lineLimit(1)};Spacer() }
+                        HStack { artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:52).clipShape(RoundedRectangle(cornerRadius:12));VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text([r.now?.displayTitle ?? "Live radio",r.now?.displayArtist ?? ""].filter{ !$0.isEmpty }.joined(separator:" — ")).font(.subheadline.weight(.regular)).foregroundStyle(Color(red:0.65,green:0.68,blue:0.74)).lineLimit(1)};Spacer() }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).foregroundStyle(.white)}.buttonStyle(.plain)
                 }.padding(.horizontal,16).padding(.vertical,9).modifier(MiniPlayerGlass())
-            }.padding(.horizontal,18).padding(.bottom,8).zIndex(1)
+            }.padding(.horizontal,18).padding(.bottom,8).frame(maxHeight:.infinity,alignment:.bottom).zIndex(2)
             if expanded {
                 expandedPlayer
                     .transition(.move(edge: .bottom))
