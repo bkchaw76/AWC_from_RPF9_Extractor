@@ -30,6 +30,14 @@ if BITRATE not in ("128", "192", "256"):
     raise ValueError("RADIO_BITRATE must be 128, 192 or 256")
 CONTENT = os.getenv("RADIO_CONTENT", "ads,news,dj,talk,jingles").split(",")
 DJ = os.getenv("RADIO_DJ", "true").lower() in ("1", "true", "yes")
+DJ_GAIN_FILE = Path(os.environ["APPDATA"]) / "dj-gain.json"
+dj_gain_lock = threading.Lock()
+try:
+    DJ_GAIN_DB = json.loads(DJ_GAIN_FILE.read_text())["gain_db"]
+    if type(DJ_GAIN_DB) is not int or DJ_GAIN_DB not in (0, 4):
+        DJ_GAIN_DB = 4
+except (OSError, ValueError, KeyError, TypeError):
+    DJ_GAIN_DB = 4
 app = FastAPI(title="AWC Radio Web")
 
 # Remote authentication is opt-in; retain the existing NPM access list until tested.
@@ -635,7 +643,7 @@ def mix_command(idx, plan, now, end):
             lo, hi = max(now, begin), min(end, begin+line[2])
             if hi > lo:
                 source({"base":line[0], "idx":line[1], "sec":line[2]},
-                       lo-begin, hi-lo, delay=lo-now, gain=10**(4/20))
+                       lo-begin, hi-lo, delay=lo-now, gain=10**(DJ_GAIN_DB/20))
     filters.append("".join(labels)+"amix=inputs=%d:duration=longest:normalize=0,alimiter=limit=0.89:level=disabled,apad[out]" % n)
     return cmd+["-filter_complex", ";".join(filters), "-map", "[out]",
                 "-t", "%.3f" % duration, "-vn", "-ac", "2", "-ar", "44100",
@@ -863,6 +871,24 @@ def app_icon():
 
 @app.get("/api/settings")
 def settings():
-    return {"bitrate": BITRATE, "dj": DJ, "content": CONTENT}
+    return {"bitrate": BITRATE, "dj": DJ, "content": CONTENT, "dj_gain_db": DJ_GAIN_DB}
+
+@app.post("/api/settings/dj-gain")
+def set_dj_gain(request: Request, gain_db: int):
+    global DJ_GAIN_DB
+    host = request.headers.get("host", "")
+    remote = bool(request.headers.get("x-awc-remote") or request.headers.get("x-forwarded-for") or request.headers.get("forwarded"))
+    origin = ("https://" if remote or request.url.scheme == "https" else "http://") + host
+    if request.headers.get("origin") != origin:
+        raise HTTPException(403, "Invalid origin")
+    if gain_db not in (0, 4):
+        raise HTTPException(400, "Choose 0 or 4 dB")
+    with dj_gain_lock:
+        DJ_GAIN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = DJ_GAIN_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"gain_db": gain_db}))
+        tmp.replace(DJ_GAIN_FILE)
+        DJ_GAIN_DB = gain_db
+    return {"dj_gain_db": DJ_GAIN_DB}
 
 podcast_lock = threading.Lock()
