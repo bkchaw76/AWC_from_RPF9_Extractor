@@ -210,7 +210,7 @@ struct ContentView: View {
                         HStack {
                             Button {expanded=false} label:{Image(systemName:"chevron.down").font(.system(size:22,weight:.medium)).frame(width:48,height:48)}
                             Spacer()
-                            VStack(spacing:4){Text(r.status == "LIVE" ? "▂▄▆ LIVE" : r.status).foregroundStyle(r.status == "LIVE" ? Color.green : Color.yellow);Text(r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(.orange)}
+                            VStack(spacing:6){HStack(spacing:8){if r.status == "LIVE" {HStack(alignment:.bottom,spacing:4){ForEach([6.0,12.0,18.0],id:\.self){h in RoundedRectangle(cornerRadius:1.5).fill(Color.green).frame(width:5,height:h)}};Text("LIVE")} else {Text(r.status)}}.foregroundStyle(r.status == "LIVE" ? Color.green : Color.yellow);Text(r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(.orange)}
                             Spacer()
                             Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(Color(red:1,green:0.81,blue:0.41)).frame(width:48,height:48)}
                         }.buttonStyle(.plain)
