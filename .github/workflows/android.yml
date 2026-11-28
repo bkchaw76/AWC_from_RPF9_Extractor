@@ -33,5 +33,5 @@ jobs:
           sha256sum AWC-Radio-Android.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: AWC-Radio-Android-v0.1
+          name: AWC-Radio-Android-v0.2
           path: dist/
