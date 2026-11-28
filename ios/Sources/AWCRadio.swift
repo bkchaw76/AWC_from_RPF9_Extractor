@@ -278,10 +278,15 @@ struct ContentView: View {
                     Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).background(coral).foregroundStyle(.black).clipShape(Circle())}.buttonStyle(.plain)
                 }.padding(12).modifier(MiniPlayerGlass())
             }.padding(18)
-        }.preferredColorScheme(.dark).tint(coral)
+            if expanded {
+                expandedPlayer
+                    .transition(.move(edge: .bottom))
+                    .zIndex(10)
+            }
+        }.animation(.spring(response: 0.35, dampingFraction: 0.86), value: expanded)
+        .preferredColorScheme(.dark).tint(coral)
         .task { await r.connect() }
         .task { while !Task.isCancelled { r.checkHealth();try? await Task.sleep(nanoseconds:1_000_000_000) } }
-        .fullScreenCover(isPresented:$expanded){expandedPlayer}
         .sheet(isPresented:$settings){settingsView}
     }
     private func time(_ seconds:Double)->String { let n=Int(max(0,min(seconds,864000)));return String(format:"%d:%02d",n/60,n%60) }
