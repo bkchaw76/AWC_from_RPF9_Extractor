@@ -658,13 +658,14 @@ def mix_command(idx, plan, now, end):
                 "-t", "%.3f" % duration, "-vn", "-ac", "2", "-ar", "44100",
                 "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"]
 
-def mp3_stream(name, stop):
+def mp3_stream(name, stop, codec, bitrate):
     idx, sched = station(name)
+    output = (["-c:a", "aac", "-profile:a", "aac_low", "-b:a", bitrate+"k", "-flush_packets", "1", "-f", "adts"] if codec == "aac" else
+              ["-c:a", "libmp3lame", "-b:a", bitrate+"k", "-write_xing", "0", "-id3v2_version", "0", "-flush_packets", "1", "-f", "mp3"])
     encoder = subprocess.Popen(
         ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
          "-re", "-f", "s16le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
-         "-c:a", "libmp3lame", "-b:a", BITRATE+"k", "-write_xing", "0",
-         "-id3v2_version", "0", "-flush_packets", "1", "-f", "mp3", "pipe:1"],
+         ] + output + ["pipe:1"],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     errors = []
     pcm = queue.Queue(maxsize=30)
@@ -763,13 +764,16 @@ def mp3_stream(name, stop):
         writer.join(timeout=5)
 
 class StationHub:
-    def __init__(self, name):
+    def __init__(self, name, codec, bitrate):
         self.name = name
+        self.codec = codec
+        self.bitrate = bitrate
+        self.key = (name, codec, bitrate)
         self.stop = threading.Event()
         self.listeners = set()
 
     def run(self):
-        generator = mp3_stream(self.name, self.stop)
+        generator = mp3_stream(self.name, self.stop, self.codec, self.bitrate)
         try:
             for chunk in generator:
                 with hubs_lock:
@@ -801,16 +805,17 @@ class StationHub:
                             break
                     listener.put_nowait(None)
                 self.listeners.clear()
-                if hubs.get(self.name) is self:
-                    hubs.pop(self.name, None)
+                if hubs.get(self.key) is self:
+                    hubs.pop(self.key, None)
 
-async def shared_stream(name):
+async def shared_stream(name, codec, bitrate):
+    key = (name, codec, bitrate)
     listener = queue.Queue(maxsize=64)
     with hubs_lock:
-        hub = hubs.get(name)
+        hub = hubs.get(key)
         if hub is None or hub.stop.is_set():
-            hub = StationHub(name)
-            hubs[name] = hub
+            hub = StationHub(name, codec, bitrate)
+            hubs[key] = hub
             hub.listeners.add(listener)
             threading.Thread(target=hub.run, daemon=True).start()
         else:
@@ -834,13 +839,19 @@ async def shared_stream(name):
 @app.get("/api/streams")
 def active_streams():
     with hubs_lock:
-        return [{"station": name, "listeners": len(hub.listeners)}
-                for name, hub in hubs.items() if not hub.stop.is_set()]
+        return [{"station": hub.name, "codec": hub.codec, "bitrate": hub.bitrate, "listeners": len(hub.listeners)}
+                for hub in hubs.values() if not hub.stop.is_set()]
 
 @app.get("/api/stations/{name}/stream")
-def stream(name: str):
+def stream(name: str, codec: str = "mp3", bitrate: int = 0):
     station(name)
-    return StreamingResponse(shared_stream(name), media_type="audio/mpeg",
+    rates = ("128", "192", "256", "384") if codec == "aac" else BITRATES
+    rate = str(bitrate) if bitrate else BITRATE
+    if not bitrate and rate not in rates:
+        rate = "128"
+    if codec not in ("mp3", "aac") or rate not in rates:
+        raise HTTPException(400, "Unsupported codec or bitrate")
+    return StreamingResponse(shared_stream(name, codec, rate), media_type="audio/aac" if codec == "aac" else "audio/mpeg",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 @app.get("/api/podcasts")
