@@ -158,13 +158,13 @@ class MainActivity : Activity() {
   if(n.isNotEmpty()&&!busy){busy=true;worker.execute{
    try {
     val m=JSONObject(String(request("/api/stations/"+enc(n)+"/now")))
-    val song=m.optString("title",n);val artist=m.optString("artist","")
-    val raw=m.optString("artwork","");val path=if(prefs.getBoolean("album",true)&&raw.startsWith("/api/artwork/"))raw else "/api/logo/"+enc(n)
+    val kind=m.optString("kind","song").lowercase();val music=kind in listOf("song","music","track");val song=if(music)m.optString("title",n) else when(kind){"talk"->"Talk";"ad","ads","advertisement"->"Advertisement";"jingle","jingles"->"Station jingle";"dj","voice","voiceover"->"DJ voice-over";"news"->"News";else->kind.replace("_"," ").replaceFirstChar{it.uppercase()}};val artist=if(music)m.optString("artist","") else ""
+    val raw=m.optString("artwork","");val path=if(music&&prefs.getBoolean("album",true)&&raw.startsWith("/api/artwork/"))raw else "/api/logo/"+enc(n)
     val key=n+"|"+song+"|"+artist+"|"+path
     if(key!=lastMeta){
      val bytes=try{request(path)}catch(e:Exception){try{request("/api/logo/"+enc(n))}catch(e:Exception){null}}
      val bitmap=bytes?.let{BitmapFactory.decodeByteArray(it,0,it.size)}
-     runOnUiThread {if(current==n){lastMeta=key;title.text=n+"\n"+song+"\n"+artist;miniTitle.text=n+"\n"+song;art.setImageBitmap(bitmap);startTime=m.optDouble("start",0.0);endTime=m.optDouble("end",0.0);next.text="Next up: "+(m.optJSONObject("next_song")?.optString("title") ?: "Not available");val p=controller;val item=p?.currentMediaItem;if(item!=null&&item.mediaId==n){p.replaceMediaItem(p.currentMediaItemIndex,item.buildUpon().setMediaMetadata(MediaMetadata.Builder().setTitle(song).setArtist(artist).setStation(n).setArtworkData(bytes,MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()).build())}}}
+     runOnUiThread {if(current==n){lastMeta=key;title.text=n+"\n"+song+"\n"+artist;miniTitle.text=n+"\n"+song;art.setImageBitmap(bitmap);miniArt.setImageBitmap(bitmap ?: logos.get(n));startTime=m.optDouble("start",0.0);endTime=m.optDouble("end",0.0);next.text="Next up: "+(m.optJSONObject("next_song")?.optString("title") ?: "Not available");val p=controller;val item=p?.currentMediaItem;if(item!=null&&item.mediaId==n){p.replaceMediaItem(p.currentMediaItemIndex,item.buildUpon().setMediaMetadata(MediaMetadata.Builder().setTitle(song).setArtist(artist).setStation(n).setArtworkData(bytes,MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()).build())}}}
     }
    }catch(e:Exception){}finally{handler.post{busy=false}}
   }}
