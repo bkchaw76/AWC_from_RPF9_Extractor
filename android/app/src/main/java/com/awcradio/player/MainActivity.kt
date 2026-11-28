@@ -44,11 +44,13 @@ class MainActivity : Activity() {
  private lateinit var next:TextView
  private lateinit var progress:ProgressBar
  private lateinit var times:TextView
- private lateinit var playButton:Button
- private lateinit var miniPlay:Button
- private lateinit var star:Button
+ private lateinit var playButton:IconButton
+ private lateinit var miniPlay:IconButton
+ private lateinit var star:IconButton
  private lateinit var search:EditText
  private var favoritesOnly=false
+ private lateinit var radioTab:Button
+ private lateinit var favTab:Button
  private var startTime=0.0
  private var endTime=0.0
  private var sleepUntil=0L
@@ -78,7 +80,24 @@ class MainActivity : Activity() {
   try { if(c.responseCode!=200) error("HTTP "+c.responseCode);return c.inputStream.use { it.readBytes() } } finally { c.disconnect() }
  }
  private fun label(s:String,size:Float):TextView=TextView(this).apply { text=s;textSize=size;setTextColor(Color.WHITE);setPadding(12,8,12,8) }
- private fun button(s:String, action:()->Unit)=Button(this).apply { text=s;setOnClickListener { action() } }
+ private inner class IconButton(val symbol:String,val diameter:Int,val circle:Int?,action:()->Unit):Button(this@MainActivity){
+  private val pen=android.graphics.Paint(3)
+  init { text="";contentDescription=symbol;minWidth=0;minHeight=0;minimumWidth=0;minimumHeight=0;setPadding(0,0,0,0);background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff),rounded(circle ?: Color.TRANSPARENT,diameter/2),rounded(Color.WHITE,diameter/2));layoutParams=LinearLayout.LayoutParams(dp(diameter),dp(diameter));setOnClickListener{action()} }
+  var paused=true
+  var filled=false
+  override fun onDraw(c:android.graphics.Canvas){
+   super.onDraw(c);c.save();c.translate(width/2f,height/2f);val scale=dp(if(diameter>=70)32 else 24)/24f;c.scale(scale,scale);pen.color=if(circle!=null)0xff171321.toInt() else if(symbol=="Favourite")0xffffcf69.toInt() else Color.WHITE;pen.style=android.graphics.Paint.Style.FILL;pen.strokeWidth=2f;pen.strokeCap=android.graphics.Paint.Cap.ROUND;pen.strokeJoin=android.graphics.Paint.Join.ROUND
+   fun triangle(a:Float,b:Float,d:Float){val p=android.graphics.Path();p.moveTo(a,-9f);p.lineTo(b,0f);p.lineTo(a,9f);p.close();c.drawPath(p,pen)}
+   when(symbol){
+    "Play" -> if(paused)triangle(-7f,9f,0f) else {c.drawRoundRect(-7f,-9f,-2f,9f,1f,1f,pen);c.drawRoundRect(2f,-9f,7f,9f,1f,1f,pen)}
+    "Previous" -> {triangle(8f,-7f,0f);c.drawRoundRect(-10f,-9f,-8f,9f,1f,1f,pen)}
+    "Next" -> {triangle(-8f,7f,0f);c.drawRoundRect(8f,-9f,10f,9f,1f,1f,pen)}
+    "Collapse" -> {pen.style=android.graphics.Paint.Style.STROKE;val p=android.graphics.Path();p.moveTo(-8f,-3f);p.lineTo(0f,5f);p.lineTo(8f,-3f);c.drawPath(p,pen)}
+    "Favourite" -> {val p=android.graphics.Path();for(i in 0..9){val a=Math.PI*i/5-Math.PI/2;val r=if(i%2==0)11 else 5;val x=(kotlin.math.cos(a)*r).toFloat();val y=(kotlin.math.sin(a)*r).toFloat();if(i==0)p.moveTo(x,y) else p.lineTo(x,y)};p.close();pen.style=if(filled)android.graphics.Paint.Style.FILL else android.graphics.Paint.Style.STROKE;c.drawPath(p,pen)}
+   };c.restore()
+  }
+ }
+ private fun button(s:String, action:()->Unit)=Button(this).apply { text=s;isAllCaps=false;setTextColor(Color.WHITE);textSize=14f;minHeight=0;minimumHeight=0;setPadding(dp(12),dp(12),dp(12),dp(12));background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff),rounded(0xff30374a.toInt(),10),null);setOnClickListener { action() } }
  override fun onCreate(savedInstanceState:Bundle?) {
   super.onCreate(savedInstanceState)
   window.statusBarColor=0xff11131b.toInt();window.navigationBarColor=0xff11131b.toInt()
@@ -89,8 +108,8 @@ class MainActivity : Activity() {
   home.addView(label("📻 AWC Radio",26f).apply{setTextColor(0xffff7458.toInt())})
   status=label("Connecting…",14f);home.addView(status)
   val nav=LinearLayout(this)
-  nav.addView(button("Radio"){favoritesOnly=false;renderStations()},LinearLayout.LayoutParams(0,-2,1f))
-  nav.addView(button("★ Favourites"){favoritesOnly=true;renderStations()},LinearLayout.LayoutParams(0,-2,1f))
+  radioTab=button("Radio"){favoritesOnly=false;renderStations()};nav.addView(radioTab,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(0,0,dp(4),0)})
+  favTab=button("★ Favourites"){favoritesOnly=true;renderStations()};nav.addView(favTab,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(0,0,dp(4),0)});styleTabs()
   nav.addView(button("Settings"){settings()},LinearLayout.LayoutParams(0,-2,1f));home.addView(nav)
   search=EditText(this).apply{hint="Find a station";setTextColor(Color.WHITE);setHintTextColor(0xffaab2c1.toInt());setSingleLine(true)};home.addView(search)
   search.addTextChangedListener(object:TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){renderStations()};override fun afterTextChanged(s:Editable?){} })
@@ -99,20 +118,20 @@ class MainActivity : Activity() {
   miniArt=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER};mini.addView(miniArt,LinearLayout.LayoutParams(dp(58),dp(58)))
   miniTitle=label("Choose a station",15f);mini.addView(miniTitle,LinearLayout.LayoutParams(0,-2,1f))
   miniArt.setOnClickListener{expand(true)};miniTitle.setOnClickListener{expand(true)}
-  miniPlay=button("▶"){toggle()};mini.addView(miniPlay);home.addView(mini)
+  miniPlay=IconButton("Play",54,0xffff7458.toInt()){toggle()};mini.addView(miniPlay);home.addView(mini)
   val panel=ScrollView(this).apply{visibility=View.GONE; background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff663047.toInt(),0xff181321.toInt()))}
   expanded=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;setPadding(dp(24),dp(16),dp(24),dp(24))};panel.addView(expanded);root.addView(panel,LinearLayout.LayoutParams(-1,-1))
   val top=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
-  top.addView(button("⌄"){expand(false)})
+  top.addView(IconButton("Collapse",48,null){expand(false)})
   live=label("OFFLINE",13f).apply{gravity=Gravity.CENTER};top.addView(live,LinearLayout.LayoutParams(0,-2,1f))
-  star=button("☆"){if(current.isNotEmpty()){val f=favs().toMutableSet();if(!f.add(current))f.remove(current);prefs.edit().putStringSet("favorites",f).apply();updatePlayer();renderStations()}};top.addView(star);expanded.addView(top,LinearLayout.LayoutParams(-1,-2))
+  star=IconButton("Favourite",48,null){if(current.isNotEmpty()){val f=favs().toMutableSet();if(!f.add(current))f.remove(current);prefs.edit().putStringSet("favorites",f).apply();updatePlayer();renderStations()}};top.addView(star);expanded.addView(top,LinearLayout.LayoutParams(-1,-2))
   art=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="Switch artwork";setOnClickListener{prefs.edit().putBoolean("album",!prefs.getBoolean("album",true)).apply();lastMeta=""}}
   val size=minOf(resources.displayMetrics.widthPixels-dp(48),dp(300));expanded.addView(art,LinearLayout.LayoutParams(size,size))
   title=label("Select a station",22f).apply{gravity=Gravity.CENTER};expanded.addView(title)
   progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=1000};expanded.addView(progress,LinearLayout.LayoutParams(-1,dp(8)))
   times=label("0:00 / 0:00",13f);expanded.addView(times)
   val controls=LinearLayout(this).apply{gravity=Gravity.CENTER}
-  controls.addView(button("|◀"){step(-1)});playButton=button("▶"){toggle()};controls.addView(playButton);controls.addView(button("▶|"){step(1)});expanded.addView(controls)
+  controls.addView(IconButton("Previous",60,null){step(-1)});playButton=IconButton("Play",76,Color.WHITE){toggle()};controls.addView(playButton);controls.addView(IconButton("Next",60,null){step(1)});expanded.addView(controls)
   expanded.addView(button("◷ Sleep timer"){val options=arrayOf("Off","15 minutes","30 minutes","60 minutes","90 minutes");android.app.AlertDialog.Builder(this).setItems(options){_,i->sleepUntil=if(i==0)0 else System.currentTimeMillis()+listOf(0,15,30,60,90)[i]*60000L}.show()})
   next=label("Next up: Not available",14f).apply{gravity=Gravity.CENTER};expanded.addView(next)
   val f=MediaController.Builder(this,SessionToken(this,ComponentName(this,RadioService::class.java))).buildAsync()
@@ -168,7 +187,8 @@ class MainActivity : Activity() {
  private fun expand(open:Boolean){if(current.isEmpty()&&open)return;home.visibility=if(open)View.GONE else View.VISIBLE;(expanded.parent as View).visibility=if(open)View.VISIBLE else View.GONE}
  override fun onBackPressed(){if(home.visibility==View.GONE)expand(false) else super.onBackPressed()}
  private fun toggle(){val p=controller ?: return;if(p.playWhenReady)p.pause() else if(current.isNotEmpty())play(current)}
- private fun updatePlayer(){val p=controller;val playing=p?.playWhenReady==true;miniPlay.text=if(playing)"Ⅱ" else "▶";playButton.text=miniPlay.text;star.text=if(favs().contains(current))"★" else "☆";val healthy=p?.isPlaying==true;live.text=(if(healthy)"▂▄▆ LIVE" else if(playing)"▂ Buffering" else "OFFLINE")+"\n"+codec().uppercase()+" · "+rate()+" kbps";live.setTextColor(if(healthy)0xff65c797.toInt() else if(playing)0xffffcf69.toInt() else Color.LTGRAY);val dur=(endTime-startTime).coerceAtLeast(0.0);val pos=(System.currentTimeMillis()/1000.0-startTime).coerceIn(0.0,dur);progress.progress=if(dur>0)(pos/dur*1000).toInt() else 0;times.text=String.format("%d:%02d / %d:%02d",pos.toInt()/60,pos.toInt()%60,dur.toInt()/60,dur.toInt()%60);if(sleepUntil>0&&System.currentTimeMillis()>=sleepUntil){p?.pause();sleepUntil=0}}
- private fun renderStations(){list.removeAllViews();val names=stations.filter{(!favoritesOnly||favs().contains(it))&&it.contains(search.text.toString(),true)};for(group in names.chunked(2)){val row=LinearLayout(this);for(n in group){val tile=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(8),dp(12),dp(8),dp(12));background=rounded(if(n==current)0xff373043.toInt() else 0xff212633.toInt(),13);setOnClickListener{play(n)}};val img=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER};tile.addView(img,LinearLayout.LayoutParams(dp(90),dp(90)));tile.addView(label(n,14f).apply{gravity=Gravity.CENTER});row.addView(tile,LinearLayout.LayoutParams(0,dp(150),1f).apply{setMargins(dp(5),dp(5),dp(5),dp(5))});val cached=logos.get(n);if(cached!=null)img.setImageBitmap(cached) else images.execute{try{val bytes=request("/api/logo/"+enc(n));val bm=BitmapFactory.decodeByteArray(bytes,0,bytes.size);if(bm!=null){logos.put(n,bm);runOnUiThread{img.setImageBitmap(bm)}}}catch(e:Exception){}}};if(group.size==1)row.addView(View(this),LinearLayout.LayoutParams(0,1,1f));list.addView(row)}}
+ private fun updatePlayer(){val p=controller;val playing=p?.playWhenReady==true;miniPlay.paused=!playing;playButton.paused=!playing;miniPlay.contentDescription=if(playing)"Pause" else "Play";playButton.contentDescription=miniPlay.contentDescription;star.filled=favs().contains(current);miniPlay.invalidate();playButton.invalidate();star.invalidate();val healthy=p?.isPlaying==true;live.text=(if(healthy)"▂▄▆ LIVE" else if(playing)"▂ Buffering" else "OFFLINE")+"\n"+codec().uppercase()+" · "+rate()+" kbps";live.setTextColor(if(healthy)0xff65c797.toInt() else if(playing)0xffffcf69.toInt() else Color.LTGRAY);val dur=(endTime-startTime).coerceAtLeast(0.0);val pos=(System.currentTimeMillis()/1000.0-startTime).coerceIn(0.0,dur);progress.progress=if(dur>0)(pos/dur*1000).toInt() else 0;times.text=String.format("%d:%02d / %d:%02d",pos.toInt()/60,pos.toInt()%60,dur.toInt()/60,dur.toInt()%60);if(sleepUntil>0&&System.currentTimeMillis()>=sleepUntil){p?.pause();sleepUntil=0}}
+ private fun styleTabs(){for((b,active) in listOf(radioTab to !favoritesOnly,favTab to favoritesOnly)){b.background=rounded(if(active)0xffff7458.toInt() else 0xff30374a.toInt(),10);b.setTextColor(if(active)0xff11131b.toInt() else Color.WHITE)}}
+ private fun renderStations(){styleTabs();list.removeAllViews();val names=stations.filter{(!favoritesOnly||favs().contains(it))&&it.contains(search.text.toString(),true)};for(group in names.chunked(2)){val row=LinearLayout(this);for(n in group){val tile=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(8),dp(12),dp(8),dp(12));background=rounded(if(n==current)0xff373043.toInt() else 0xff212633.toInt(),13);setOnClickListener{play(n)}};val img=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER};tile.addView(img,LinearLayout.LayoutParams(dp(90),dp(90)));tile.addView(label(n,14f).apply{gravity=Gravity.CENTER});row.addView(tile,LinearLayout.LayoutParams(0,dp(150),1f).apply{setMargins(dp(5),dp(5),dp(5),dp(5))});val cached=logos.get(n);if(cached!=null)img.setImageBitmap(cached) else images.execute{try{val bytes=request("/api/logo/"+enc(n));val bm=BitmapFactory.decodeByteArray(bytes,0,bytes.size);if(bm!=null){logos.put(n,bm);runOnUiThread{img.setImageBitmap(bm)}}}catch(e:Exception){}}};if(group.size==1)row.addView(View(this),LinearLayout.LayoutParams(0,1,1f));list.addView(row)}}
  override fun onDestroy(){handler.removeCallbacksAndMessages(null);future?.let{MediaController.releaseFuture(it)};worker.shutdownNow();images.shutdownNow();super.onDestroy()}
 }
