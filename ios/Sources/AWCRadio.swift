@@ -226,10 +226,10 @@ private struct RadioGlass: ViewModifier {
 private struct MiniPlayerGlass: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.glassEffect(.clear.interactive(), in: .rect(cornerRadius: 22))
+            content.glassEffect(.clear.interactive(), in: .capsule)
         } else {
-            content.background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 22))
-                .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color.white.opacity(0.15)))
+            content.background(Color.white.opacity(0.06), in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.15)))
         }
     }
 }
@@ -269,15 +269,18 @@ struct ContentView: View {
                                 VStack(spacing:9) { artwork(r.logos[s.name],size:90);Text(s.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.center) }.frame(maxWidth:.infinity).frame(height:150).background(r.selected?.name == s.name ? Color(red:0.216,green:0.188,blue:0.263) : tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(r.selected?.name == s.name ? coral : Color.white.opacity(0.12)))
                             }.buttonStyle(.plain)
                         }
-                    }
+                    }.padding(.bottom,90)
                 }
+            }.padding(18)
+            VStack {
+                Spacer(minLength:0)
                 HStack(spacing:13) {
                     Button { if r.selected != nil { expanded=true } } label: {
-                        HStack { artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:58);VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text([r.now?.displayTitle ?? "Live radio",r.now?.displayArtist ?? ""].filter{ !$0.isEmpty }.joined(separator:" — ")).font(.subheadline.weight(.regular)).foregroundStyle(Color(red:0.65,green:0.68,blue:0.74)).lineLimit(1)};Spacer() }
+                        HStack { artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:52).clipShape(RoundedRectangle(cornerRadius:12));VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text([r.now?.displayTitle ?? "Live radio",r.now?.displayArtist ?? ""].filter{ !$0.isEmpty }.joined(separator:" — ")).font(.subheadline.weight(.regular)).foregroundStyle(Color(red:0.65,green:0.68,blue:0.74)).lineLimit(1)};Spacer() }
                     }.buttonStyle(.plain)
-                    Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).background(coral).foregroundStyle(.black).clipShape(Circle())}.buttonStyle(.plain)
-                }.padding(12).modifier(MiniPlayerGlass())
-            }.padding(18)
+                    Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).foregroundStyle(.white)}.buttonStyle(.plain)
+                }.padding(.horizontal,16).padding(.vertical,9).modifier(MiniPlayerGlass())
+            }.padding(.horizontal,18).padding(.bottom,8).zIndex(1)
             if expanded {
                 expandedPlayer
                     .transition(.move(edge: .bottom))
