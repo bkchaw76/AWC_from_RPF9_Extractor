@@ -43,6 +43,11 @@ struct Now: Codable {
     private var player: AVPlayer?
     @Published var health = 0
     @Published var healthDetail = "Offline"
+    @Published var streamRoute = "Not connected"
+    @Published var streamServer = ""
+    var streamDiagnostics: String {
+        healthDetail + "\n\nConnection: " + streamRoute + (streamServer.isEmpty ? "" : "\nServer: " + streamServer)
+    }
     private var healthySince: Date?
     private var lastAdvance = Date()
     private var lastPosition = -1.0
@@ -125,6 +130,8 @@ struct Now: Codable {
     }
     func play(_ s:Station) {
         guard let u = url(base,path(s)+"/stream?codec="+codec+"&bitrate="+String(rate)) else { return }
+        streamRoute = base == local ? "Local streaming" : base == remote ? "Remote streaming" : "Unknown connection"
+        streamServer = u.host.map { host in host + (u.port.map { ":\($0)" } ?? "") } ?? ""
         revision += 1; selected = s; now = nil; art = nil; artURL = nil
         poll?.cancel(); player?.pause()
         do { try AVAudioSession.sharedInstance().setCategory(.playback,mode:.default); try AVAudioSession.sharedInstance().setActive(true) } catch { status = error.localizedDescription }
@@ -269,7 +276,7 @@ struct ContentView: View {
                     Spacer(minLength:0)
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }
-        }.preferredColorScheme(.dark).alert("Stream health",isPresented:$diagnostics){Button("OK",role:.cancel){}} message:{Text(r.healthDetail)}.confirmationDialog("Sleep timer",isPresented:$sleepMenu){ForEach([0,15,30,60,90],id:\.self){minutes in Button(minutes==0 ? "Off":"\(minutes) minutes"){sleepTask?.cancel();sleepLabel=minutes==0 ? "Sleep timer":"Sleep in \(minutes) min";if minutes>0 {sleepTask=Task {try? await Task.sleep(nanoseconds:UInt64(minutes)*60_000_000_000);if !Task.isCancelled {r.pause();sleepLabel="Sleep timer"}}}}}}
+        }.preferredColorScheme(.dark).alert("Stream health",isPresented:$diagnostics){Button("OK",role:.cancel){}} message:{Text(r.streamDiagnostics)}.confirmationDialog("Sleep timer",isPresented:$sleepMenu){ForEach([0,15,30,60,90],id:\.self){minutes in Button(minutes==0 ? "Off":"\(minutes) minutes"){sleepTask?.cancel();sleepLabel=minutes==0 ? "Sleep timer":"Sleep in \(minutes) min";if minutes>0 {sleepTask=Task {try? await Task.sleep(nanoseconds:UInt64(minutes)*60_000_000_000);if !Task.isCancelled {r.pause();sleepLabel="Sleep timer"}}}}}}
     }
     private var settingsView: some View {
         NavigationStack { Form {
