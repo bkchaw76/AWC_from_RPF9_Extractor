@@ -132,7 +132,7 @@ class MainActivity : Activity() {
   progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=1000};expanded.addView(progress,LinearLayout.LayoutParams(-1,dp(8)))
   times=label("0:00 / 0:00",13f);expanded.addView(times)
   val controls=LinearLayout(this).apply{gravity=Gravity.CENTER}
-  controls.addView(IconButton("Previous",60,null){step(-1)});playButton=IconButton("Play",76,Color.WHITE){toggle()};controls.addView(playButton);controls.addView(IconButton("Next",60,null){step(1)});expanded.addView(controls)
+  controls.addView(IconButton("Previous",60,null){step(-1)});playButton=IconButton("Play",76,Color.WHITE){toggle()};controls.addView(playButton);controls.addView(IconButton("Next",60,null){step(1)});expanded.addView(controls,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8);bottomMargin=dp(24)})
   expanded.addView(button("◷ Sleep timer"){val options=arrayOf("Off","15 minutes","30 minutes","60 minutes","90 minutes");android.app.AlertDialog.Builder(this).setItems(options){_,i->sleepUntil=if(i==0)0 else System.currentTimeMillis()+listOf(0,15,30,60,90)[i]*60000L}.show()})
   next=label("Next up: Not available",14f).apply{gravity=Gravity.CENTER};expanded.addView(next)
   val f=MediaController.Builder(this,SessionToken(this,ComponentName(this,RadioService::class.java))).buildAsync()
