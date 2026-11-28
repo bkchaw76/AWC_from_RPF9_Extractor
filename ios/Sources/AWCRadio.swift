@@ -7,7 +7,11 @@ struct Station: Codable, Identifiable {
     let name: String
     var id: String { name }
 }
+struct NextSong: Codable { let title: String?; let artist: String? }
 struct Now: Codable {
+    let start: Double?
+    let end: Double?
+    let next_song: NextSong?
     let title: String?
     let artist: String?
     let artwork: String?
@@ -28,6 +32,7 @@ struct Now: Codable {
     @Published var status = "Offline"
     @Published var playing = false
     @Published var base = ""
+    @Published var logos: [String:UIImage] = [:]
     private var player: AVPlayer?
     private var observation: NSKeyValueObservation?
     private var poll: Task<Void,Never>?
@@ -68,7 +73,7 @@ struct Now: Codable {
         for root in [local,remote] {
             guard let u = url(root,"/api/stations") else { continue }
             if let d = try? await data(u), let list = try? JSONDecoder().decode([Station].self,from:d), !list.isEmpty {
-                base = root; stations = list; status = "Ready"; return
+                base = root; stations = list; status = "Ready"; logos = [:]; Task { for station in list { guard self.base == root else { return }; if let u = self.url(root,"/api/logo/"+(station.name.addingPercentEncoding(withAllowedCharacters:.alphanumerics) ?? "")), let d = try? await self.data(u), let image = UIImage(data:d), self.base == root { self.logos[station.name] = image } } }; return
             }
         }
         status = "Server unavailable"
@@ -128,40 +133,95 @@ struct ContentView: View {
     @StateObject private var r = Radio()
     @State private var settings = false
     @State private var onlyFavorites = false
+    @State private var expanded = false
+    @State private var search = ""
+    @State private var sleepMenu = false
+    @State private var sleepTask: Task<Void,Never>?
+    @State private var sleepLabel = "Sleep timer"
+    private let coral = Color(red:1,green:0.455,blue:0.345)
+    private let background = Color(red:0.067,green:0.075,blue:0.106)
+    private let tile = Color(red:0.129,green:0.149,blue:0.2)
+    private func artwork(_ image:UIImage?,size:CGFloat) -> some View {
+        Group { if let image { Image(uiImage:image).resizable().scaledToFit() } else { Image(systemName:"radio").font(.system(size:size*0.35)).foregroundStyle(.secondary) } }.frame(width:size,height:size)
+    }
+    private func tab(_ name:String,active:Bool,action:@escaping ()->Void) -> some View {
+        Button(action:action){Text(name).font(.subheadline).padding(10).frame(maxWidth:.infinity).background(active ? coral : tile).foregroundStyle(active ? Color.black : Color.white).clipShape(RoundedRectangle(cornerRadius:10))}.buttonStyle(.plain)
+    }
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing:14) {
-                    Text(r.status+" · "+r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(.orange)
-                    Button { r.toggleArt() } label: {
-                        Group { if let art = r.art { Image(uiImage:art).resizable().scaledToFit() } else { Image(systemName:"radio").resizable().scaledToFit().padding(50) } }.frame(width:220,height:220).background(.white.opacity(0.06)).clipShape(RoundedRectangle(cornerRadius:18))
-                    }.buttonStyle(.plain).accessibilityLabel("Switch artwork")
-                    Text(r.selected?.name ?? "Choose a station").font(.title2).bold()
-                    Text(r.now?.title ?? "").font(.headline)
-                    Text(r.now?.artist ?? "").foregroundStyle(.secondary)
-                    HStack(spacing:28) {
-                        Button { r.step(-1) } label: { Image(systemName:"backward.end.fill") }
-                        Button { if r.playing { r.pause() } else { r.resume() } } label: { Image(systemName:r.playing ? "pause.circle.fill":"play.circle.fill").font(.system(size:56)) }
-                        Button { r.step(1) } label: { Image(systemName:"forward.end.fill") }
-                        Button { r.favorite() } label: { Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star") }
+        ZStack {
+            background.ignoresSafeArea()
+            VStack(alignment:.leading,spacing:12) {
+                Text("📻 AWC Radio").font(.largeTitle.bold()).foregroundStyle(coral)
+                Text(r.status == "Ready" ? "\(r.stations.count) stations ready" : r.status).font(.subheadline).foregroundStyle(.secondary)
+                HStack { tab("Radio",active:!onlyFavorites){onlyFavorites=false};tab("★ Favourites",active:onlyFavorites){onlyFavorites=true};tab("Settings",active:false){settings=true} }
+                TextField("Find a station",text:$search).padding(12).background(tile).clipShape(RoundedRectangle(cornerRadius:10))
+                ScrollView {
+                    LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
+                        ForEach(r.stations.filter{ (!onlyFavorites || r.favorites.contains($0.name)) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
+                            Button { r.play(s) } label: {
+                                VStack(spacing:9) { artwork(r.logos[s.name],size:90);Text(s.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.center) }.frame(maxWidth:.infinity).frame(height:150).background(r.selected?.name == s.name ? Color(red:0.216,green:0.188,blue:0.263) : tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(r.selected?.name == s.name ? coral : Color.white.opacity(0.12)))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+                HStack(spacing:13) {
+                    Button { if r.selected != nil { expanded=true } } label: {
+                        HStack { artwork(r.selected.flatMap{r.logos[$0.name]},size:58);VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text(r.now?.title ?? "Live radio").font(.caption).foregroundStyle(.secondary).lineLimit(1)};Spacer() }
+                    }.buttonStyle(.plain)
+                    Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).background(coral).foregroundStyle(.black).clipShape(Circle())}.buttonStyle(.plain)
+                }.padding(12).background(Color(red:0.11,green:0.133,blue:0.188)).clipShape(RoundedRectangle(cornerRadius:12))
+            }.padding(18)
+        }.preferredColorScheme(.dark).tint(coral)
+        .task { await r.connect() }
+        .fullScreenCover(isPresented:$expanded){expandedPlayer}
+        .sheet(isPresented:$settings){settingsView}
+    }
+    private func time(_ seconds:Double)->String { let n=Int(max(0,min(seconds,864000)));return String(format:"%d:%02d",n/60,n%60) }
+    private var expandedPlayer: some View {
+        GeometryReader { geo in
+            ZStack {
+                LinearGradient(colors:[Color(red:0.4,green:0.188,blue:0.278),Color(red:0.094,green:0.075,blue:0.129)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
+                ScrollView {
+                    VStack(spacing:18) {
+                        HStack {
+                            Button {expanded=false} label:{Image(systemName:"chevron.down").font(.title2).padding(12)}
+                            Spacer()
+                            VStack(spacing:4){Text(r.status == "LIVE" ? "▂▄▆ LIVE" : r.status).foregroundStyle(r.status == "LIVE" ? Color.green : Color.yellow);Text(r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(.orange)}
+                            Spacer()
+                            Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.title2).foregroundStyle(.yellow).padding(12)}
+                        }.buttonStyle(.plain)
+                        Button {r.toggleArt()} label:{artwork(r.art ?? r.selected.flatMap{r.logos[$0.name]},size:min(geo.size.width-48,geo.size.height*0.36)).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
+                        Text(r.selected?.name ?? "").font(.system(size:28))
+                        Text(r.now?.title ?? "").font(.title3.bold()).multilineTextAlignment(.center)
+                        Text(r.now?.artist ?? "").foregroundStyle(.secondary)
+                        TimelineView(.periodic(from:.now,by:1)){ context in
+                            let duration=max(0,(r.now?.end ?? 0)-(r.now?.start ?? 0))
+                            let elapsed=min(duration,max(0,context.date.timeIntervalSince1970-(r.now?.start ?? 0)))
+                            VStack {ProgressView(value:elapsed,total:max(1,duration)).tint(.white);HStack{Text(time(elapsed));Spacer();Text(time(duration))}.font(.caption).foregroundStyle(.secondary)}
+                        }
+                        HStack(spacing:32){
+                            Button {r.step(-1)} label:{Image(systemName:"backward.end.fill").font(.title2)}
+                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "pause.fill":"play.fill").font(.system(size:30)).frame(width:76,height:76).background(.white).foregroundStyle(.black).clipShape(Circle())}
+                            Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.title2)}
+                        }.buttonStyle(.plain)
+                        Button {sleepMenu=true} label:{Text("◷ "+sleepLabel).frame(maxWidth:.infinity).padding(15).background(.white.opacity(0.1)).clipShape(RoundedRectangle(cornerRadius:14))}.buttonStyle(.plain)
+                        Text("Next up: "+(r.now?.next_song?.title ?? "Not available")).font(.subheadline).foregroundStyle(.secondary)
                         RoutePicker().frame(width:36,height:36)
-                    }.font(.title2).foregroundStyle(.orange)
-                    Toggle("Favorites only",isOn:$onlyFavorites)
-                    LazyVStack { ForEach(r.stations.filter{ !onlyFavorites || r.favorites.contains($0.name) }) { s in Button { r.play(s) } label: { HStack { Text(s.name); Spacer(); if r.selected?.name == s.name { Image(systemName:"speaker.wave.2") } }.padding(12).background(.white.opacity(0.06)).cornerRadius(8) }.buttonStyle(.plain) } }
-                }.padding()
-            }.navigationTitle("AWC Radio").toolbar { Button { settings = true } label: { Image(systemName:"gearshape") } }
-            .sheet(isPresented:$settings) {
-                NavigationStack { Form {
-                    TextField("Local URL",text:$r.local).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("Remote URL",text:$r.remote).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("Username",text:$r.user).textInputAutocapitalization(.never)
-                    SecureField("Password",text:$r.password)
-                    Picker("Format",selection:$r.codec) { Text("MP3").tag("mp3"); Text("AAC").tag("aac") }.onChange(of:r.codec){ _ in if !(r.codec == "aac" ? [128,192,256,384]:[128,192,256,320]).contains(r.rate) { r.rate = 128 } }
-                    Picker("Bitrate",selection:$r.rate) { ForEach(r.codec == "aac" ? [128,192,256,384]:[128,192,256,320],id:\.self){ Text("\($0) kbps").tag($0) } }
-                    Button("Connect and apply") { r.savePassword(); settings = false; Task { await r.connect(); if r.playing, let s = r.selected { r.play(s) } } }
-                }.navigationTitle("Settings") }
-            }.task { await r.connect() }
-        }.preferredColorScheme(.dark).tint(.orange)
+                    }.padding(24).frame(maxWidth:440).frame(maxWidth:.infinity)
+                }
+            }
+        }.preferredColorScheme(.dark).confirmationDialog("Sleep timer",isPresented:$sleepMenu){ForEach([0,15,30,60,90],id:\.self){minutes in Button(minutes==0 ? "Off":"\(minutes) minutes"){sleepTask?.cancel();sleepLabel=minutes==0 ? "Sleep timer":"Sleep in \(minutes) min";if minutes>0 {sleepTask=Task {try? await Task.sleep(nanoseconds:UInt64(minutes)*60_000_000_000);if !Task.isCancelled {r.pause();sleepLabel="Sleep timer"}}}}}}
+    }
+    private var settingsView: some View {
+        NavigationStack { Form {
+            TextField("Local URL",text:$r.local).textInputAutocapitalization(.never).autocorrectionDisabled()
+            TextField("Remote URL",text:$r.remote).textInputAutocapitalization(.never).autocorrectionDisabled()
+            TextField("Username",text:$r.user).textInputAutocapitalization(.never)
+            SecureField("Password",text:$r.password)
+            Picker("Format",selection:$r.codec) { Text("MP3").tag("mp3"); Text("AAC").tag("aac") }.onChange(of:r.codec){ _ in if !(r.codec == "aac" ? [128,192,256,384]:[128,192,256,320]).contains(r.rate) { r.rate = 128 } }
+            Picker("Bitrate",selection:$r.rate) { ForEach(r.codec == "aac" ? [128,192,256,384]:[128,192,256,320],id:\.self){ Text("\($0) kbps").tag($0) } }
+            Button("Connect and apply") { r.savePassword(); settings=false;Task {await r.connect();if r.playing,let s=r.selected {r.play(s)}} }
+        }.navigationTitle("Settings") }
     }
 }
 @main struct AWCRadioApp: App { var body: some Scene { WindowGroup { ContentView() } } }
