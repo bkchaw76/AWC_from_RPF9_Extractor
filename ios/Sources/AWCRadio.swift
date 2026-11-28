@@ -252,11 +252,16 @@ struct ContentView: View {
         Group { if let image { Image(uiImage:image).resizable().scaledToFit() } else { Image(systemName:"radio").font(.system(size:size*0.35)).foregroundStyle(.secondary) } }.frame(width:size,height:size)
     }
     private func tab(_ name:String,active:Bool,action:@escaping ()->Void) -> some View {
-        Button(action:action){Text(name).font(.subheadline).padding(10).frame(maxWidth:.infinity).foregroundStyle(active ? coral : Color.white).modifier(MiniPlayerGlass())}.buttonStyle(.plain)
+        Button(action:action){Text(name).font(.subheadline).padding(10).frame(maxWidth:.infinity).foregroundStyle(active ? coral : Color.white).modifier(RadioGlass(radius:12,tint:active ? coral.opacity(0.25) : .clear))}.buttonStyle(.plain)
     }
     var body: some View {
         ZStack {
             background.ignoresSafeArea()
+            VStack(alignment:.leading,spacing:12) {
+                Text("📻 VI Radio").font(.largeTitle.bold()).foregroundStyle(coral)
+                Text(r.status == "Ready" ? "\(r.stations.count) stations ready" : r.status).font(.subheadline).foregroundStyle(.secondary)
+                HStack { tab("Radio",active:!onlyFavorites){onlyFavorites=false};tab("★ Favourites",active:onlyFavorites){onlyFavorites=true};tab("Settings",active:false){settings=true} }
+                TextField("Find a station",text:$search).padding(12).modifier(RadioGlass(radius:12,tint:.clear))
                 ScrollView {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
                         ForEach(r.stations.filter{ (!onlyFavorites || r.favorites.contains($0.name)) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
@@ -264,15 +269,9 @@ struct ContentView: View {
                                 VStack(spacing:9) { artwork(r.logos[s.name],size:90);Text(s.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.center) }.frame(maxWidth:.infinity).frame(height:150).background(r.selected?.name == s.name ? Color(red:0.216,green:0.188,blue:0.263) : tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(r.selected?.name == s.name ? coral : Color.white.opacity(0.12)))
                             }.buttonStyle(.plain)
                         }
-                    }.padding(.top,180).padding(.bottom,90)
+                    }.padding(.bottom,90)
                 }
-            .padding(.horizontal,18)
-            VStack(alignment:.leading,spacing:12) {
-                Text("📻 VI Radio").font(.largeTitle.bold()).foregroundStyle(coral)
-                Text(r.status == "Ready" ? "\(r.stations.count) stations ready" : r.status).font(.subheadline).foregroundStyle(.secondary)
-                HStack { tab("Radio",active:!onlyFavorites){onlyFavorites=false};tab("★ Favourites",active:onlyFavorites){onlyFavorites=true};tab("Settings",active:false){settings=true} }
-                TextField("Find a station",text:$search).padding(12).modifier(MiniPlayerGlass())
-            }.padding(18).frame(maxHeight:.infinity,alignment:.top).zIndex(1)
+            }.padding(18)
             VStack {
                 HStack(spacing:13) {
                     Button { if r.selected != nil { expanded=true } } label: {
