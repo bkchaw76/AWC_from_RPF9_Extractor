@@ -184,11 +184,11 @@ struct ContentView: View {
                 ScrollView {
                     VStack(spacing:18) {
                         HStack {
-                            Button {expanded=false} label:{Image(systemName:"chevron.down").font(.title2).padding(12)}
+                            Button {expanded=false} label:{Image(systemName:"chevron.down").font(.system(size:22,weight:.medium)).frame(width:48,height:48)}
                             Spacer()
                             VStack(spacing:4){Text(r.status == "LIVE" ? "▂▄▆ LIVE" : r.status).foregroundStyle(r.status == "LIVE" ? Color.green : Color.yellow);Text(r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(.orange)}
                             Spacer()
-                            Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.title2).foregroundStyle(.yellow).padding(12)}
+                            Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(Color(red:1,green:0.81,blue:0.41)).frame(width:48,height:48)}
                         }.buttonStyle(.plain)
                         Button {r.toggleArt()} label:{artwork(r.art ?? r.selected.flatMap{r.logos[$0.name]},size:min(geo.size.width-48,geo.size.height*0.36)).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28))
@@ -200,11 +200,11 @@ struct ContentView: View {
                             VStack {ProgressView(value:elapsed,total:max(1,duration)).tint(.white);HStack{Text(time(elapsed));Spacer();Text(time(duration))}.font(.caption).foregroundStyle(.secondary)}
                         }
                         HStack(spacing:32){
-                            Button {r.step(-1)} label:{Image(systemName:"backward.end.fill").font(.title2)}
+                            Button {r.step(-1)} label:{Image(systemName:"backward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
                             Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "pause.fill":"play.fill").font(.system(size:30)).frame(width:76,height:76).background(.white).foregroundStyle(.black).clipShape(Circle())}
-                            Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.title2)}
+                            Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
                         }.buttonStyle(.plain)
-                        Button {sleepMenu=true} label:{Text("◷ "+sleepLabel).frame(maxWidth:.infinity).padding(15).background(.white.opacity(0.1)).clipShape(RoundedRectangle(cornerRadius:14))}.buttonStyle(.plain)
+                        Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");Text(sleepLabel)}.frame(maxWidth:.infinity).padding(15).background(.white.opacity(0.1)).clipShape(RoundedRectangle(cornerRadius:14))}.buttonStyle(.plain)
                         Text("Next up: "+(r.now?.next_song?.title ?? "Not available")).font(.subheadline).foregroundStyle(.secondary)
                         RoutePicker().frame(width:36,height:36)
                     }.padding(24).frame(maxWidth:440).frame(maxWidth:.infinity)
