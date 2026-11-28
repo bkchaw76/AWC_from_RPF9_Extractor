@@ -237,8 +237,8 @@ struct ContentView: View {
         GeometryReader { geo in
             ZStack {
                 LinearGradient(colors:[Color(red:0.4,green:0.188,blue:0.278),Color(red:0.094,green:0.075,blue:0.129)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
-                ScrollView {
-                    VStack(spacing:18) {
+                VStack(spacing: geo.size.height < 750 ? 8 : 14) {
+                    VStack(spacing: geo.size.height < 750 ? 8 : 14) {
                         HStack {
                             Button {expanded=false} label:{Image(systemName:"chevron.down").font(.system(size:22,weight:.medium)).frame(width:48,height:48)}
                             Spacer()
@@ -246,10 +246,10 @@ struct ContentView: View {
                             Spacer()
                             Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(Color(red:1,green:0.81,blue:0.41)).frame(width:48,height:48)}
                         }.buttonStyle(.plain)
-                        Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(geo.size.width-48,geo.size.height*0.36)).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
-                        Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).padding(.top,8)
-                        Text(r.now?.displayTitle ?? "").font(.system(size:21,weight:.bold)).bold().multilineTextAlignment(.center)
-                        Text(r.now?.displayArtist ?? "").foregroundStyle(.secondary)
+                        Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(geo.size.width-48,max(80, min(geo.size.height*0.34, geo.size.height-440)))).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
+                        Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(r.now?.displayTitle ?? "").font(.system(size:21,weight:.bold)).bold().multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
+                        Text(r.now?.displayArtist ?? "").foregroundStyle(.secondary).lineLimit(1)
                         TimelineView(.periodic(from:.now,by:1)){ context in
                             let duration=max(0,(r.now?.end ?? 0)-(r.now?.start ?? 0))
                             let elapsed=min(duration,max(0,context.date.timeIntervalSince1970-(r.now?.start ?? 0)))
@@ -259,12 +259,13 @@ struct ContentView: View {
                             Button {r.step(-1)} label:{Image(systemName:"backward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
                             Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "pause.fill":"play.fill").font(.system(size:30)).frame(width:76,height:76).background(.white).foregroundStyle(.black).clipShape(Circle())}
                             Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
-                        }.buttonStyle(.plain).padding(.bottom,12)
-                        Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");Text(sleepLabel)}.frame(maxWidth:.infinity).padding(15).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
-                        Text("Next up: "+([r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — ").isEmpty ? "Not available" : [r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — "))).font(.subheadline).foregroundStyle(.secondary)
+                        }.buttonStyle(.plain).padding(.bottom,4)
+                        Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");Text(sleepLabel)}.frame(maxWidth:.infinity).padding(10).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
+                        Text("Next up: "+([r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — ").isEmpty ? "Not available" : [r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — "))).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                         RoutePicker().frame(width:36,height:36)
-                    }.padding(24).frame(maxWidth:440).frame(maxWidth:.infinity)
-                }
+                    }.padding(.horizontal,24).padding(.vertical,8).frame(maxWidth:440).frame(maxWidth:.infinity)
+                    Spacer(minLength:0)
+                }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }
         }.preferredColorScheme(.dark).alert("Stream health",isPresented:$diagnostics){Button("OK",role:.cancel){}} message:{Text(r.healthDetail)}.confirmationDialog("Sleep timer",isPresented:$sleepMenu){ForEach([0,15,30,60,90],id:\.self){minutes in Button(minutes==0 ? "Off":"\(minutes) minutes"){sleepTask?.cancel();sleepLabel=minutes==0 ? "Sleep timer":"Sleep in \(minutes) min";if minutes>0 {sleepTask=Task {try? await Task.sleep(nanoseconds:UInt64(minutes)*60_000_000_000);if !Task.isCancelled {r.pause();sleepLabel="Sleep timer"}}}}}}
     }
