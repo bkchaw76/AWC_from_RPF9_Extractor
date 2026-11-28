@@ -1,0 +1,33 @@
+name: AWC Radio iOS
+on:
+  push:
+    branches: [feature/ios-radio]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+      - name: Build unsigned device app
+        run: |
+          xcodebuild -project ios/AWCRadio.xcodeproj -scheme AWCRadio -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package IPA
+        run: |
+          mkdir -p dist Payload
+          cp -R build/Build/Products/Release-iphoneos/AWCRadio.app Payload/
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' Payload/AWCRadio.app/Info.plist
+          zip -qr dist/AWC-Radio-iOS.ipa Payload
+          cd dist
+          shasum -a 256 AWC-Radio-iOS.ipa > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AWC-Radio-iOS-v0.1
+          path: dist/
