@@ -34,6 +34,13 @@ class MainActivity : Activity() {
  private lateinit var root:LinearLayout
  private lateinit var status:TextView
  private lateinit var title:TextView
+ private lateinit var songLabel:TextView
+ private lateinit var artistLabel:TextView
+ private var health=0
+ private var healthySince=0L
+ private var lastAdvance=0L
+ private var lastPosition=-1L
+ private var healthDetail="Offline"
  private lateinit var art:ImageView
  private lateinit var list:LinearLayout
  private lateinit var home:LinearLayout
@@ -124,17 +131,19 @@ class MainActivity : Activity() {
   expanded=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;setPadding(dp(24),dp(16),dp(24),dp(24))};panel.addView(expanded);root.addView(panel,LinearLayout.LayoutParams(-1,-1))
   val top=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
   top.addView(IconButton("Collapse",48,null){expand(false)})
-  live=label("OFFLINE",13f).apply{gravity=Gravity.CENTER};top.addView(live,LinearLayout.LayoutParams(0,-2,1f))
+  live=label("OFFLINE",13f).apply{gravity=Gravity.CENTER;setOnClickListener{android.app.AlertDialog.Builder(this@MainActivity).setTitle("Stream health").setMessage(healthDetail).setPositiveButton("OK",null).show()}};top.addView(live,LinearLayout.LayoutParams(0,-2,1f))
   star=IconButton("Favourite",48,null){if(current.isNotEmpty()){val f=favs().toMutableSet();if(!f.add(current))f.remove(current);prefs.edit().putStringSet("favorites",f).apply();updatePlayer();renderStations()}};top.addView(star);expanded.addView(top,LinearLayout.LayoutParams(-1,-2))
   art=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="Switch artwork";setOnClickListener{prefs.edit().putBoolean("album",!prefs.getBoolean("album",true)).apply();lastMeta=""}}
-  val size=minOf(resources.displayMetrics.widthPixels-dp(48),dp(300));expanded.addView(art,LinearLayout.LayoutParams(size,size))
-  title=label("Select a station",22f).apply{gravity=Gravity.CENTER};expanded.addView(title)
-  progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=1000};expanded.addView(progress,LinearLayout.LayoutParams(-1,dp(8)))
-  times=label("0:00 / 0:00",13f);expanded.addView(times)
+  val size=minOf(resources.displayMetrics.widthPixels-dp(96),(resources.displayMetrics.heightPixels*0.36).toInt());art.background=rounded(0xff211925.toInt(),24);art.clipToOutline=true;expanded.addView(art,LinearLayout.LayoutParams(size,size).apply{topMargin=dp(28);bottomMargin=dp(20)})
+  title=label("Select a station",28f).apply{gravity=Gravity.CENTER};expanded.addView(title)
+  songLabel=label("",21f).apply{gravity=Gravity.CENTER;setTypeface(null,android.graphics.Typeface.BOLD)};expanded.addView(songLabel)
+  artistLabel=label("",16f).apply{gravity=Gravity.CENTER;setTextColor(0xffb9b5bf.toInt())};expanded.addView(artistLabel)
+  progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=1000;progressTintList=android.content.res.ColorStateList.valueOf(Color.WHITE);progressBackgroundTintList=android.content.res.ColorStateList.valueOf(0xff605866.toInt())};expanded.addView(progress,LinearLayout.LayoutParams(-1,dp(6)).apply{topMargin=dp(20)})
+  times=label("0:00",13f);expanded.addView(times,LinearLayout.LayoutParams(-1,-2))
   val controls=LinearLayout(this).apply{gravity=Gravity.CENTER}
   controls.addView(IconButton("Previous",60,null){step(-1)});playButton=IconButton("Play",76,Color.WHITE){toggle()};controls.addView(playButton);controls.addView(IconButton("Next",60,null){step(1)});expanded.addView(controls,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8);bottomMargin=dp(24)})
   expanded.addView(button("◷ Sleep timer"){val options=arrayOf("Off","15 minutes","30 minutes","60 minutes","90 minutes");android.app.AlertDialog.Builder(this).setItems(options){_,i->sleepUntil=if(i==0)0 else System.currentTimeMillis()+listOf(0,15,30,60,90)[i]*60000L}.show()})
-  next=label("Next up: Not available",14f).apply{gravity=Gravity.CENTER};expanded.addView(next)
+  next=label("Next up: Not available",15f).apply{gravity=Gravity.CENTER;setTextColor(0xffaaa8b5.toInt())};expanded.addView(next,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
   val f=MediaController.Builder(this,SessionToken(this,ComponentName(this,RadioService::class.java))).buildAsync()
   future=f;f.addListener({try {controller=f.get();current=controller?.currentMediaItem?.mediaId ?: "";loadStations()}catch(e:Exception){status.text=e.message}},mainExecutor)
   handler.post(tick)
@@ -147,7 +156,7 @@ class MainActivity : Activity() {
  }
  private fun play(n:String){
   val p=controller ?: return
-  current=n;lastMeta="";title.text=n;miniTitle.text=n;art.setImageDrawable(null);miniArt.setImageBitmap(logos.get(n));renderStations()
+  current=n;lastMeta="";title.text=n;songLabel.text="";artistLabel.text="";health=0;healthySince=0;lastPosition=-1;lastAdvance=android.os.SystemClock.elapsedRealtime();miniTitle.text=n;art.setImageDrawable(null);miniArt.setImageBitmap(logos.get(n));renderStations()
   p.setMediaItem(MediaItem.Builder().setMediaId(n).setUri(base()+"/api/stations/"+enc(n)+"/stream?codec="+codec()+"&bitrate="+rate()).setMimeType(if(codec()=="aac")"audio/aac" else "audio/mpeg").setMediaMetadata(MediaMetadata.Builder().setTitle(n).build()).build())
   p.prepare();p.play()
  }
@@ -164,7 +173,7 @@ class MainActivity : Activity() {
     if(key!=lastMeta){
      val bytes=try{request(path)}catch(e:Exception){try{request("/api/logo/"+enc(n))}catch(e:Exception){null}}
      val bitmap=bytes?.let{BitmapFactory.decodeByteArray(it,0,it.size)}
-     runOnUiThread {if(current==n){lastMeta=key;title.text=n+"\n"+song+"\n"+artist;miniTitle.text=n+"\n"+song;art.setImageBitmap(bitmap);miniArt.setImageBitmap(bitmap ?: logos.get(n));startTime=m.optDouble("start",0.0);endTime=m.optDouble("end",0.0);next.text="Next up: "+(m.optJSONObject("next_song")?.optString("title") ?: "Not available");val p=controller;val item=p?.currentMediaItem;if(item!=null&&item.mediaId==n){p.replaceMediaItem(p.currentMediaItemIndex,item.buildUpon().setMediaMetadata(MediaMetadata.Builder().setTitle(song).setArtist(artist).setStation(n).setArtworkData(bytes,MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()).build())}}}
+     runOnUiThread {if(current==n){lastMeta=key;title.text=n;songLabel.text=song;artistLabel.text=artist;miniTitle.text=n+"\n"+song;art.setImageBitmap(bitmap);miniArt.setImageBitmap(bitmap ?: logos.get(n));startTime=m.optDouble("start",0.0);endTime=m.optDouble("end",0.0);next.text="Next up: "+(m.optJSONObject("next_song")?.let{listOf(it.optString("title"),it.optString("artist")).filter{v->v.isNotBlank()}.joinToString(" — ")} ?: "Not available");val p=controller;val item=p?.currentMediaItem;if(item!=null&&item.mediaId==n){p.replaceMediaItem(p.currentMediaItemIndex,item.buildUpon().setMediaMetadata(MediaMetadata.Builder().setTitle(song).setArtist(artist).setStation(n).setArtworkData(bytes,MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()).build())}}}
     }
    }catch(e:Exception){}finally{handler.post{busy=false}}
   }}
@@ -220,7 +229,15 @@ class MainActivity : Activity() {
  private fun expand(open:Boolean){if(current.isEmpty()&&open)return;home.visibility=if(open)View.GONE else View.VISIBLE;(expanded.parent as View).visibility=if(open)View.VISIBLE else View.GONE}
  override fun onBackPressed(){if(home.visibility==View.GONE)expand(false) else super.onBackPressed()}
  private fun toggle(){val p=controller ?: return;if(p.playWhenReady)p.pause() else if(current.isNotEmpty())play(current)}
- private fun updatePlayer(){val p=controller;val playing=p?.playWhenReady==true;miniPlay.paused=!playing;playButton.paused=!playing;miniPlay.contentDescription=if(playing)"Pause" else "Play";playButton.contentDescription=miniPlay.contentDescription;star.filled=favs().contains(current);miniPlay.invalidate();playButton.invalidate();star.invalidate();val healthy=p?.isPlaying==true;live.setLineSpacing(dp(6).toFloat(),1f);live.text=(if(healthy)"▂ ▄ ▆  LIVE" else if(playing)"▂  Buffering" else "OFFLINE")+"\n"+codec().uppercase()+" · "+rate()+" kbps";live.setTextColor(if(healthy)0xff65c797.toInt() else if(playing)0xffffcf69.toInt() else Color.LTGRAY);val dur=(endTime-startTime).coerceAtLeast(0.0);val pos=(System.currentTimeMillis()/1000.0-startTime).coerceIn(0.0,dur);progress.progress=if(dur>0)(pos/dur*1000).toInt() else 0;times.text=String.format("%d:%02d / %d:%02d",pos.toInt()/60,pos.toInt()%60,dur.toInt()/60,dur.toInt()%60);if(sleepUntil>0&&System.currentTimeMillis()>=sleepUntil){p?.pause();sleepUntil=0}}
+ private fun updatePlayer(){val p=controller;val playing=p?.playWhenReady==true;miniPlay.paused=!playing;playButton.paused=!playing;miniPlay.contentDescription=if(playing)"Pause" else "Play";playButton.contentDescription=miniPlay.contentDescription;star.filled=favs().contains(current);miniPlay.invalidate();playButton.invalidate();star.invalidate();val clock=android.os.SystemClock.elapsedRealtime();val position=p?.currentPosition ?: 0L;val buffer=p?.totalBufferedDuration ?: 0L
+  if(position!=lastPosition){lastPosition=position;lastAdvance=clock}
+  val raw=if(!playing||p==null||p.playbackState==Player.STATE_IDLE||p.playbackState==Player.STATE_ENDED)0 else if(p.playbackState==Player.STATE_BUFFERING||clock-lastAdvance>2500)1 else if(!p.isPlaying||buffer<500)2 else 3
+  if(raw==3){if(healthySince==0L)healthySince=clock;health=if(clock-healthySince>=5000)3 else if(health==0)2 else health}else{healthySince=0;health=raw}
+  val color=when(health){3->0xff22c55e.toInt();2->0xffeab308.toInt();1->0xffef4444.toInt();else->0xff888888.toInt()}
+  val statusText=when(health){3->"▂ ▄ ▆  LIVE";2->"▂ ▄  LIVE";1->"▂  LIVE";else->"OFFLINE"}
+  val format=codec().uppercase()+" · "+rate()+" kbps";val styled=android.text.SpannableString(statusText+"\n"+format);styled.setSpan(android.text.style.ForegroundColorSpan(color),0,statusText.length,33);styled.setSpan(android.text.style.ForegroundColorSpan(0xffe9ad60.toInt()),statusText.length+1,styled.length,33);live.setLineSpacing(dp(6).toFloat(),1f);live.text=styled
+  healthDetail="Status: "+when(health){3->"Healthy";2->"Low buffer or recovering";1->"Buffering or stalled";else->"Offline"}+"\nBuffered: "+buffer+" ms\nFormat: "+format;
+  val dur=(endTime-startTime).coerceAtLeast(0.0);val pos=(System.currentTimeMillis()/1000.0-startTime).coerceIn(0.0,dur);progress.progress=if(dur>0)(pos/dur*1000).toInt() else 0;val left=String.format("%d:%02d",pos.toInt()/60,pos.toInt()%60);val right=String.format("%d:%02d",dur.toInt()/60,dur.toInt()%60);times.text=left+"\t"+right;times.setHorizontallyScrolling(false);val span=android.text.SpannableString(left+"\n"+right);span.setSpan(android.text.style.AlignmentSpan.Standard(android.text.Layout.Alignment.ALIGN_OPPOSITE),left.length+1,span.length,33);times.text=left+"                         "+right;if(sleepUntil>0&&System.currentTimeMillis()>=sleepUntil){p?.pause();sleepUntil=0}}
  private fun styleTabs(){for((b,active) in listOf(radioTab to !favoritesOnly,favTab to favoritesOnly)){b.background=rounded(if(active)0xffff7458.toInt() else 0xff30374a.toInt(),10);b.setTextColor(if(active)0xff11131b.toInt() else Color.WHITE)}}
  private fun renderStations(){styleTabs();list.removeAllViews();val names=stations.filter{(!favoritesOnly||favs().contains(it))&&it.contains(search.text.toString(),true)};for(group in names.chunked(2)){val row=LinearLayout(this);for(n in group){val tile=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(8),dp(12),dp(8),dp(12));background=rounded(if(n==current)0xff373043.toInt() else 0xff212633.toInt(),13);setOnClickListener{play(n)}};val img=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER};tile.addView(img,LinearLayout.LayoutParams(dp(90),dp(90)));tile.addView(label(n,14f).apply{gravity=Gravity.CENTER});row.addView(tile,LinearLayout.LayoutParams(0,dp(150),1f).apply{setMargins(dp(5),dp(5),dp(5),dp(5))});val cached=logos.get(n);if(cached!=null)img.setImageBitmap(cached) else images.execute{try{val bytes=request("/api/logo/"+enc(n));val bm=BitmapFactory.decodeByteArray(bytes,0,bytes.size);if(bm!=null){logos.put(n,bm);runOnUiThread{img.setImageBitmap(bm)}}}catch(e:Exception){}}};if(group.size==1)row.addView(View(this),LinearLayout.LayoutParams(0,1,1f));list.addView(row)}}
  override fun onDestroy(){handler.removeCallbacksAndMessages(null);future?.let{MediaController.releaseFuture(it)};worker.shutdownNow();images.shutdownNow();super.onDestroy()}
