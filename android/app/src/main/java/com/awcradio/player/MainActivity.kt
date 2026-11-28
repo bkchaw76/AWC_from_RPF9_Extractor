@@ -114,7 +114,7 @@ class MainActivity : Activity() {
   setContentView(root)
   home=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(12),dp(16),dp(8))}
   root.addView(home,LinearLayout.LayoutParams(-1,-1))
-  home.addView(label("📻 AWC Radio",26f).apply{setTextColor(0xffff7458.toInt())})
+  home.addView(label("📻 VI Radio",26f).apply{setTextColor(0xffff7458.toInt())})
   status=label("Connecting…",14f);home.addView(status)
   val nav=LinearLayout(this)
   radioTab=button("Radio"){favoritesOnly=false;renderStations()};nav.addView(radioTab,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(0,0,dp(4),0)})
