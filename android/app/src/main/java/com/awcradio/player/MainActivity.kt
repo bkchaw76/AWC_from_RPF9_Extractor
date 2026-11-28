@@ -174,7 +174,13 @@ class MainActivity : Activity() {
   fun field(h:String,v:String)=EditText(this).apply{hint=h;setText(v);box.addView(this)}
   val url=field("Local server URL",local());val remoteField=field("Remote server URL",remote());val user=field("HTTPS username",prefs.getString("user","") ?: "");val pass=field("HTTPS password",prefs.getString("pass","") ?: "");pass.inputType=129
   val format=Spinner(this);format.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("mp3","aac"));format.setSelection(if(codec()=="aac")1 else 0);box.addView(format)
-  val quality=Spinner(this);quality.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf(128,192,256,320,384));quality.setSelection(listOf(128,192,256,320,384).indexOf(rate()).coerceAtLeast(0));box.addView(quality)
+  val quality=Spinner(this);box.addView(quality)
+  fun updateRates(preferred:Int){val rates=if(format.selectedItem.toString()=="aac")listOf(128,192,256,384) else listOf(128,192,256,320);quality.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,rates);quality.setSelection(rates.indexOf(preferred).let{if(it>=0)it else 0})}
+  updateRates(rate())
+  format.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+   override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){updateRates(quality.selectedItem as? Int ?: rate())}
+   override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+  }
   android.app.AlertDialog.Builder(this).setTitle("Server settings").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
    val b=url.text.toString().trim().trimEnd('/')
    val parsed=try{URL(b)}catch(e:Exception){null}
