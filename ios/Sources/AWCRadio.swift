@@ -171,6 +171,17 @@ struct RoutePicker: UIViewRepresentable {
     func makeUIView(context:Context) -> AVRoutePickerView { let v = AVRoutePickerView(); v.tintColor = .white; v.activeTintColor = .systemOrange; return v }
     func updateUIView(_ uiView:AVRoutePickerView,context:Context) {}
 }
+private struct RadioGlass: ViewModifier {
+    var radius: CGFloat
+    var tint: Color
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.tint(tint).interactive(), in: .rect(cornerRadius: radius))
+        } else {
+            content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius))
+        }
+    }
+}
 struct ContentView: View {
     @StateObject private var r = Radio()
     @State private var settings = false
@@ -189,7 +200,7 @@ struct ContentView: View {
         Group { if let image { Image(uiImage:image).resizable().scaledToFit() } else { Image(systemName:"radio").font(.system(size:size*0.35)).foregroundStyle(.secondary) } }.frame(width:size,height:size)
     }
     private func tab(_ name:String,active:Bool,action:@escaping ()->Void) -> some View {
-        Button(action:action){Text(name).font(.subheadline).padding(10).frame(maxWidth:.infinity).background(active ? coral : tile).foregroundStyle(active ? Color.black : Color.white).clipShape(RoundedRectangle(cornerRadius:10))}.buttonStyle(.plain)
+        Button(action:action){Text(name).font(.subheadline).padding(10).frame(maxWidth:.infinity).foregroundStyle(active ? coral : Color.white).modifier(RadioGlass(radius:12,tint:active ? coral.opacity(0.25) : .clear))}.buttonStyle(.plain)
     }
     var body: some View {
         ZStack {
@@ -198,7 +209,7 @@ struct ContentView: View {
                 Text("📻 AWC Radio").font(.largeTitle.bold()).foregroundStyle(coral)
                 Text(r.status == "Ready" ? "\(r.stations.count) stations ready" : r.status).font(.subheadline).foregroundStyle(.secondary)
                 HStack { tab("Radio",active:!onlyFavorites){onlyFavorites=false};tab("★ Favourites",active:onlyFavorites){onlyFavorites=true};tab("Settings",active:false){settings=true} }
-                TextField("Find a station",text:$search).padding(12).background(tile).clipShape(RoundedRectangle(cornerRadius:10))
+                TextField("Find a station",text:$search).padding(12).modifier(RadioGlass(radius:12,tint:.clear))
                 ScrollView {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
                         ForEach(r.stations.filter{ (!onlyFavorites || r.favorites.contains($0.name)) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
@@ -213,7 +224,7 @@ struct ContentView: View {
                         HStack { artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:58);VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text([r.now?.displayTitle ?? "Live radio",r.now?.displayArtist ?? ""].filter{ !$0.isEmpty }.joined(separator:" — ")).font(.subheadline.weight(.regular)).foregroundStyle(Color(red:0.65,green:0.68,blue:0.74)).lineLimit(1)};Spacer() }
                     }.buttonStyle(.plain)
                     Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).background(coral).foregroundStyle(.black).clipShape(Circle())}.buttonStyle(.plain)
-                }.padding(12).background(Color(red:0.11,green:0.133,blue:0.188)).clipShape(RoundedRectangle(cornerRadius:12))
+                }.padding(12).modifier(RadioGlass(radius:22,tint:.clear))
             }.padding(18)
         }.preferredColorScheme(.dark).tint(coral)
         .task { await r.connect() }
@@ -249,7 +260,7 @@ struct ContentView: View {
                             Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "pause.fill":"play.fill").font(.system(size:30)).frame(width:76,height:76).background(.white).foregroundStyle(.black).clipShape(Circle())}
                             Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
                         }.buttonStyle(.plain).padding(.bottom,12)
-                        Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");Text(sleepLabel)}.frame(maxWidth:.infinity).padding(15).background(.white.opacity(0.1)).clipShape(RoundedRectangle(cornerRadius:14))}.buttonStyle(.plain)
+                        Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");Text(sleepLabel)}.frame(maxWidth:.infinity).padding(15).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
                         Text("Next up: "+([r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — ").isEmpty ? "Not available" : [r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — "))).font(.subheadline).foregroundStyle(.secondary)
                         RoutePicker().frame(width:36,height:36)
                     }.padding(24).frame(maxWidth:440).frame(maxWidth:.infinity)
