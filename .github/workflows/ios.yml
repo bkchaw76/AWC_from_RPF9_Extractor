@@ -29,5 +29,5 @@ jobs:
           shasum -a 256 AWC-Radio-iOS.ipa > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: AWC-Radio-iOS-v0.1
+          name: AWC-Radio-iOS-v0.2
           path: dist/
