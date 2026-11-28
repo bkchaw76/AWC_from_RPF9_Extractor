@@ -227,7 +227,7 @@ struct ContentView: View {
                             Button {r.step(-1)} label:{Image(systemName:"backward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
                             Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "pause.fill":"play.fill").font(.system(size:30)).frame(width:76,height:76).background(.white).foregroundStyle(.black).clipShape(Circle())}
                             Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(.plain).padding(.bottom,12)
                         Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");Text(sleepLabel)}.frame(maxWidth:.infinity).padding(15).background(.white.opacity(0.1)).clipShape(RoundedRectangle(cornerRadius:14))}.buttonStyle(.plain)
                         Text("Next up: "+(r.now?.next_song?.title ?? "Not available")).font(.subheadline).foregroundStyle(.secondary)
                         RoutePicker().frame(width:36,height:36)
