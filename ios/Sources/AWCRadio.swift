@@ -266,7 +266,7 @@ struct ContentView: View {
                         HStack { artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:58);VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text([r.now?.displayTitle ?? "Live radio",r.now?.displayArtist ?? ""].filter{ !$0.isEmpty }.joined(separator:" — ")).font(.subheadline.weight(.regular)).foregroundStyle(Color(red:0.65,green:0.68,blue:0.74)).lineLimit(1)};Spacer() }
                     }.buttonStyle(.plain)
                     Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).background(coral).foregroundStyle(.black).clipShape(Circle())}.buttonStyle(.plain)
-                }.padding(12).modifier(RadioGlass(radius:22,tint:.clear))
+                }.padding(12).background(Color.clear)
             }.padding(18)
         }.preferredColorScheme(.dark).tint(coral)
         .task { await r.connect() }
