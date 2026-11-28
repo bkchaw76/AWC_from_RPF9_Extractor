@@ -47,7 +47,7 @@ try:
         DJ_GAIN_DB = 0
 except (OSError, ValueError, KeyError, TypeError):
     DJ_GAIN_DB = 0
-app = FastAPI(title="AWC Radio Web")
+app = FastAPI(title="VI Radio Web")
 
 # Remote authentication is opt-in; retain the existing NPM access list until tested.
 AUTH_PASSWORD = os.getenv("RADIO_AUTH_PASSWORD", "")
@@ -71,7 +71,7 @@ def valid_session(token):
         return int(expiry) > time.time() and equal(sig, expected)
     except (ValueError, TypeError):
         return False
-LOGIN = """<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#11131b"><title>AWC Radio Login</title><style>body{background:#11131b;color:white;font:17px system-ui;display:grid;place-items:center;min-height:90vh}form{width:min(85vw,340px)}input,button{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;border-radius:9px;font:inherit}button{background:#e9ad60;border:0}h1{color:#e9ad60}</style><form method="post" action="/login"><h1>AWC RADIO</h1><p>Sign in to your radio</p><input name="username" autocomplete="username" placeholder="Username" required><input name="password" type="password" autocomplete="current-password" placeholder="Password" required><button>Sign in for 30 days</button></form></html>"""
+LOGIN = """<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#11131b"><title>VI Radio Login</title><style>body{background:#11131b;color:white;font:17px system-ui;display:grid;place-items:center;min-height:90vh}form{width:min(85vw,340px)}input,button{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;border-radius:9px;font:inherit}button{background:#e9ad60;border:0}h1{color:#e9ad60}</style><form method="post" action="/login"><h1>VI RADIO</h1><p>Sign in to your radio</p><input name="username" autocomplete="username" placeholder="Username" required><input name="password" type="password" autocomplete="current-password" placeholder="Password" required><button>Sign in for 30 days</button></form></html>"""
 @app.middleware("http")
 async def remote_auth(request: Request, call_next):
     if not AUTH_PASSWORD:
