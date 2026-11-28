@@ -25,6 +25,9 @@ struct Now: Codable {
     @AppStorage("album") var album = true
     @AppStorage("favorites") var favoriteJSON = "[]"
     @Published var password = ""
+    @Published var djBoost = false
+    @Published var djAvailable = false
+    @Published var djMessage = "Reading server setting…"
     @Published var stations: [Station] = []
     @Published var selected: Station?
     @Published var now: Now?
@@ -67,6 +70,27 @@ struct Now: Codable {
         let (d,r) = try await URLSession.shared.data(for:req)
         guard (r as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return d
+    }
+    func loadDJ() async {
+        djAvailable = false
+        guard let u = url(base,"/api/settings") else { djMessage = "Connect to server first"; return }
+        do {
+            let d = try await data(u)
+            guard let obj = try JSONSerialization.jsonObject(with:d) as? [String:Any], let gain = obj["dj_gain_db"] as? Int else { throw URLError(.cannotParseResponse) }
+            djBoost = gain == 4; djAvailable = true; djMessage = "Shared server setting · applies to all listeners"
+        } catch { djMessage = "DJ boost unavailable on server" }
+    }
+    func setDJ(_ enabled:Bool) async {
+        guard djAvailable, let u = url(base,"/api/settings/dj-gain?gain_db="+(enabled ? "4":"0")) else { return }
+        djAvailable = false
+        do {
+            var req = URLRequest(url:u,timeoutInterval:5)
+            req.httpMethod = "POST"; req.setValue(base.trimmingCharacters(in:CharacterSet(charactersIn:"/")),forHTTPHeaderField:"Origin")
+            for (k,v) in headers(u) { req.setValue(v,forHTTPHeaderField:k) }
+            let (d,response) = try await URLSession.shared.data(for:req)
+            guard (response as? HTTPURLResponse)?.statusCode == 200, let obj = try JSONSerialization.jsonObject(with:d) as? [String:Any], let gain = obj["dj_gain_db"] as? Int else { throw URLError(.badServerResponse) }
+            djBoost = gain == 4; djAvailable = true; djMessage = djBoost ? "DJ boost enabled (+4 dB)" : "DJ boost off"
+        } catch { djMessage = "Update failed; reopen settings to retry" }
     }
     func connect() async {
         status = "Connecting"
@@ -220,8 +244,10 @@ struct ContentView: View {
             SecureField("Password",text:$r.password)
             Picker("Format",selection:$r.codec) { Text("MP3").tag("mp3"); Text("AAC").tag("aac") }.onChange(of:r.codec){ _ in if !(r.codec == "aac" ? [128,192,256,384]:[128,192,256,320]).contains(r.rate) { r.rate = 128 } }
             Picker("Bitrate",selection:$r.rate) { ForEach(r.codec == "aac" ? [128,192,256,384]:[128,192,256,320],id:\.self){ Text("\($0) kbps").tag($0) } }
+            Toggle("DJ voice-over boost (+4 dB)",isOn:Binding(get:{r.djBoost},set:{value in Task {await r.setDJ(value)}})).disabled(!r.djAvailable)
+            Text(r.djMessage).font(.caption).foregroundStyle(.secondary)
             Button("Connect and apply") { r.savePassword(); settings=false;Task {await r.connect();if r.playing,let s=r.selected {r.play(s)}} }
-        }.navigationTitle("Settings") }
+        }.navigationTitle("Settings").task {await r.loadDJ()} }
     }
 }
 @main struct AWCRadioApp: App { var body: some Scene { WindowGroup { ContentView() } } }
