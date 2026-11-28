@@ -12,5 +12,7 @@ COPY extractor /app/extractor
 COPY radio /app/radio
 COPY web /app/web
 RUN mkdir -p /cache /game
+ADD https://raw.githubusercontent.com/bkchaw76/AWC_from_RPF9_Extractor/main/icon.jpg /tmp/vi-icon.jpg
+RUN python -c 'from PIL import Image,ImageOps; import base64,io; im=Image.open("/tmp/vi-icon.jpg").convert("RGB"); b=io.BytesIO(); ImageOps.fit(im,(512,512)).save(b,"PNG"); open("/app/web/static/icon.svg","w").write("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><image width=\"512\" height=\"512\" href=\"data:image/png;base64,"+base64.b64encode(b.getvalue()).decode()+"\"/></svg>")'
 EXPOSE 8088
 CMD ["uvicorn","web.app:app","--host","0.0.0.0","--port","8088"]
