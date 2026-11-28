@@ -1,0 +1,25 @@
+name: AWCRadio
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  AWCRadio:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.awcradio.ios
+        SWIFT_VERSION: 5.0
+        CODE_SIGNING_ALLOWED: NO
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: AWC Radio
+        CFBundleShortVersionString: "0.1"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        NSLocalNetworkUsageDescription: Connect to your local AWC Radio server.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
