@@ -137,7 +137,7 @@ class MainActivity : Activity() {
   art=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="Switch artwork";setOnClickListener{prefs.edit().putBoolean("album",!prefs.getBoolean("album",true)).apply();lastMeta=""}}
   val size=minOf(resources.displayMetrics.widthPixels-dp(96),(resources.displayMetrics.heightPixels*0.36).toInt());art.background=rounded(0xff211925.toInt(),24);art.clipToOutline=true;expanded.addView(art,LinearLayout.LayoutParams(size,size).apply{topMargin=dp(28);bottomMargin=dp(20)})
   title=label("Select a station",28f).apply{gravity=Gravity.CENTER};expanded.addView(title)
-  songLabel=label("",21f).apply{gravity=Gravity.CENTER;setTypeface(null,android.graphics.Typeface.BOLD)};expanded.addView(songLabel)
+  songLabel=label("",21f).apply{gravity=Gravity.CENTER;typeface=android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD)};expanded.addView(songLabel)
   artistLabel=label("",16f).apply{gravity=Gravity.CENTER;setTextColor(0xffb9b5bf.toInt())};expanded.addView(artistLabel)
   progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=1000;progressTintList=android.content.res.ColorStateList.valueOf(Color.WHITE);progressBackgroundTintList=android.content.res.ColorStateList.valueOf(0xff605866.toInt())};expanded.addView(progress,LinearLayout.LayoutParams(-1,dp(6)).apply{topMargin=dp(20)})
   val timeRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
@@ -175,7 +175,7 @@ class MainActivity : Activity() {
     if(key!=lastMeta){
      val bytes=try{request(path)}catch(e:Exception){try{request("/api/logo/"+enc(n))}catch(e:Exception){null}}
      val bitmap=bytes?.let{BitmapFactory.decodeByteArray(it,0,it.size)}
-     runOnUiThread {if(current==n){lastMeta=key;title.text=n;songLabel.text=song;artistLabel.text=artist;miniTitle.text=n+"\n"+song;art.setImageBitmap(bitmap);miniArt.setImageBitmap(bitmap ?: logos.get(n));startTime=m.optDouble("start",0.0);endTime=m.optDouble("end",0.0);next.text="Next up: "+(m.optJSONObject("next_song")?.let{listOf(it.optString("title"),it.optString("artist")).filter{v->v.isNotBlank()}.joinToString(" — ")} ?: "Not available");val p=controller;val item=p?.currentMediaItem;if(item!=null&&item.mediaId==n){p.replaceMediaItem(p.currentMediaItemIndex,item.buildUpon().setMediaMetadata(MediaMetadata.Builder().setTitle(song).setArtist(artist).setStation(n).setArtworkData(bytes,MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()).build())}}}
+     runOnUiThread {if(current==n){lastMeta=key;title.text=n;songLabel.text=song;artistLabel.text=artist;miniTitle.text=android.text.SpannableString(n+"\n"+song).apply{setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD),n.length+1,length,33)};art.setImageBitmap(bitmap);miniArt.setImageBitmap(bitmap ?: logos.get(n));startTime=m.optDouble("start",0.0);endTime=m.optDouble("end",0.0);next.text="Next up: "+(m.optJSONObject("next_song")?.let{listOf(it.optString("title"),it.optString("artist")).filter{v->v.isNotBlank()}.joinToString(" — ")} ?: "Not available");val p=controller;val item=p?.currentMediaItem;if(item!=null&&item.mediaId==n){p.replaceMediaItem(p.currentMediaItemIndex,item.buildUpon().setMediaMetadata(MediaMetadata.Builder().setTitle(song).setArtist(artist).setStation(n).setArtworkData(bytes,MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()).build())}}}
     }
    }catch(e:Exception){}finally{handler.post{busy=false}}
   }}
