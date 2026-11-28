@@ -35,9 +35,9 @@ dj_gain_lock = threading.Lock()
 try:
     DJ_GAIN_DB = json.loads(DJ_GAIN_FILE.read_text())["gain_db"]
     if type(DJ_GAIN_DB) is not int or DJ_GAIN_DB not in (0, 4):
-        DJ_GAIN_DB = 4
+        DJ_GAIN_DB = 0
 except (OSError, ValueError, KeyError, TypeError):
-    DJ_GAIN_DB = 4
+    DJ_GAIN_DB = 0
 app = FastAPI(title="AWC Radio Web")
 
 # Remote authentication is opt-in; retain the existing NPM access list until tested.
