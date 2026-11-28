@@ -210,7 +210,7 @@ struct ContentView: View {
                 }
                 HStack(spacing:13) {
                     Button { if r.selected != nil { expanded=true } } label: {
-                        HStack { artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:58);VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text(r.now?.displayTitle ?? "Live radio").font(.caption).foregroundStyle(.secondary).lineLimit(1)};Spacer() }
+                        HStack { artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:58);VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text(r.now?.displayTitle ?? "Live radio").font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)};Spacer() }
                     }.buttonStyle(.plain)
                     Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).background(coral).foregroundStyle(.black).clipShape(Circle())}.buttonStyle(.plain)
                 }.padding(12).background(Color(red:0.11,green:0.133,blue:0.188)).clipShape(RoundedRectangle(cornerRadius:12))
@@ -237,7 +237,7 @@ struct ContentView: View {
                         }.buttonStyle(.plain)
                         Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(geo.size.width-48,geo.size.height*0.36)).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).padding(.top,8)
-                        Text(r.now?.displayTitle ?? "").font(.system(size:21,weight:.bold)).multilineTextAlignment(.center)
+                        Text(r.now?.displayTitle ?? "").font(.system(size:21,weight:.bold)).bold().multilineTextAlignment(.center)
                         Text(r.now?.displayArtist ?? "").foregroundStyle(.secondary)
                         TimelineView(.periodic(from:.now,by:1)){ context in
                             let duration=max(0,(r.now?.end ?? 0)-(r.now?.start ?? 0))
