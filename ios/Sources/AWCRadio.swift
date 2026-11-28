@@ -41,6 +41,20 @@ struct Now: Codable {
     @Published var base = ""
     @Published var logos: [String:UIImage] = [:]
     private var player: AVPlayer?
+    @Published var health = 0
+    @Published var healthDetail = "Offline"
+    private var healthySince: Date?
+    private var lastAdvance = Date()
+    private var lastPosition = -1.0
+    func checkHealth() {
+        let t = Date(); let pos = player?.currentTime().seconds ?? 0
+        if pos.isFinite && pos != lastPosition { lastPosition = pos; lastAdvance = t }
+        let item = player?.currentItem
+        let buffer = item?.loadedTimeRanges.map { max(0,CMTimeRangeGetEnd($0.timeRangeValue).seconds-pos) }.max() ?? 0
+        let raw = !playing || player == nil || item?.status == .failed ? 0 : player?.timeControlStatus == .waitingToPlayAtSpecifiedRate || t.timeIntervalSince(lastAdvance)>2.5 ? 1 : item?.isPlaybackLikelyToKeepUp != true || buffer < 0.5 ? 2 : 3
+        if raw == 3 { if healthySince == nil { healthySince=t }; if t.timeIntervalSince(healthySince ?? t)>=5 { health=3 } else if health==0 { health=2 } } else { healthySince=nil;health=raw }
+        healthDetail = ["Offline","Buffering or stalled","Low buffer or recovering","Healthy"][health]+"\nBuffered: "+String(format:"%.1f s",buffer)
+    }
     private var observation: NSKeyValueObservation?
     private var poll: Task<Void,Never>?
     private var revision = 0
@@ -116,7 +130,7 @@ struct Now: Codable {
         do { try AVAudioSession.sharedInstance().setCategory(.playback,mode:.default); try AVAudioSession.sharedInstance().setActive(true) } catch { status = error.localizedDescription }
         let asset = AVURLAsset(url:u,options:["AVURLAssetHTTPHeaderFieldsKey":headers(u)])
         let p = AVPlayer(playerItem:AVPlayerItem(asset:asset))
-        player = p; playing = true; status = "Buffering"
+        player = p; playing = true; status = "Buffering"; health=0;healthySince=nil;lastPosition = -1;lastAdvance=Date()
         observation = p.observe(\.timeControlStatus,options:[.initial,.new]) { [weak self] p,_ in
             let state = p.timeControlStatus
             Task { @MainActor in guard let self, self.player === p else { return }; self.status = state == .playing ? "LIVE" : state == .waitingToPlayAtSpecifiedRate ? "Buffering" : "Paused" }
@@ -164,6 +178,8 @@ struct ContentView: View {
     @State private var expanded = false
     @State private var search = ""
     @State private var sleepMenu = false
+    @State private var diagnostics = false
+    private var healthColor: Color { [Color.gray,Color.red,Color.yellow,Color.green][r.health] }
     @State private var sleepTask: Task<Void,Never>?
     @State private var sleepLabel = "Sleep timer"
     private let coral = Color(red:1,green:0.455,blue:0.345)
@@ -201,6 +217,7 @@ struct ContentView: View {
             }.padding(18)
         }.preferredColorScheme(.dark).tint(coral)
         .task { await r.connect() }
+        .task { while !Task.isCancelled { r.checkHealth();try? await Task.sleep(nanoseconds:1_000_000_000) } }
         .fullScreenCover(isPresented:$expanded){expandedPlayer}
         .sheet(isPresented:$settings){settingsView}
     }
@@ -214,13 +231,13 @@ struct ContentView: View {
                         HStack {
                             Button {expanded=false} label:{Image(systemName:"chevron.down").font(.system(size:22,weight:.medium)).frame(width:48,height:48)}
                             Spacer()
-                            VStack(spacing:6){HStack(spacing:8){if r.status == "LIVE" {HStack(alignment:.bottom,spacing:4){ForEach([6.0,12.0,18.0],id:\.self){h in RoundedRectangle(cornerRadius:1.5).fill(Color.green).frame(width:5,height:h)}};Text("LIVE")} else {Text(r.status)}}.foregroundStyle(r.status == "LIVE" ? Color.green : Color.yellow);Text(r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(.orange)}
+                            Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor);Text(r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(Color(red:0.91,green:0.68,blue:0.38))}}.buttonStyle(.plain)
                             Spacer()
                             Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(Color(red:1,green:0.81,blue:0.41)).frame(width:48,height:48)}
                         }.buttonStyle(.plain)
                         Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(geo.size.width-48,geo.size.height*0.36)).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
-                        Text(r.selected?.name ?? "").font(.system(size:28))
-                        Text(r.now?.displayTitle ?? "").font(.title3.bold()).multilineTextAlignment(.center)
+                        Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).padding(.top,8)
+                        Text(r.now?.displayTitle ?? "").font(.system(size:21,weight:.bold)).multilineTextAlignment(.center)
                         Text(r.now?.displayArtist ?? "").foregroundStyle(.secondary)
                         TimelineView(.periodic(from:.now,by:1)){ context in
                             let duration=max(0,(r.now?.end ?? 0)-(r.now?.start ?? 0))
@@ -233,12 +250,12 @@ struct ContentView: View {
                             Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
                         }.buttonStyle(.plain).padding(.bottom,12)
                         Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");Text(sleepLabel)}.frame(maxWidth:.infinity).padding(15).background(.white.opacity(0.1)).clipShape(RoundedRectangle(cornerRadius:14))}.buttonStyle(.plain)
-                        Text("Next up: "+(r.now?.next_song?.title ?? "Not available")).font(.subheadline).foregroundStyle(.secondary)
+                        Text("Next up: "+([r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — ").isEmpty ? "Not available" : [r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — "))).font(.subheadline).foregroundStyle(.secondary)
                         RoutePicker().frame(width:36,height:36)
                     }.padding(24).frame(maxWidth:440).frame(maxWidth:.infinity)
                 }
             }
-        }.preferredColorScheme(.dark).confirmationDialog("Sleep timer",isPresented:$sleepMenu){ForEach([0,15,30,60,90],id:\.self){minutes in Button(minutes==0 ? "Off":"\(minutes) minutes"){sleepTask?.cancel();sleepLabel=minutes==0 ? "Sleep timer":"Sleep in \(minutes) min";if minutes>0 {sleepTask=Task {try? await Task.sleep(nanoseconds:UInt64(minutes)*60_000_000_000);if !Task.isCancelled {r.pause();sleepLabel="Sleep timer"}}}}}}
+        }.preferredColorScheme(.dark).alert("Stream health",isPresented:$diagnostics){Button("OK",role:.cancel){}} message:{Text(r.healthDetail)}.confirmationDialog("Sleep timer",isPresented:$sleepMenu){ForEach([0,15,30,60,90],id:\.self){minutes in Button(minutes==0 ? "Off":"\(minutes) minutes"){sleepTask?.cancel();sleepLabel=minutes==0 ? "Sleep timer":"Sleep in \(minutes) min";if minutes>0 {sleepTask=Task {try? await Task.sleep(nanoseconds:UInt64(minutes)*60_000_000_000);if !Task.isCancelled {r.pause();sleepLabel="Sleep timer"}}}}}}
     }
     private var settingsView: some View {
         NavigationStack { Form {
