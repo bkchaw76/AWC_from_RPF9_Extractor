@@ -48,6 +48,9 @@ struct Now: Codable {
     var streamDiagnostics: String {
         healthDetail + "\n\nConnection: " + streamRoute + (streamServer.isEmpty ? "" : "\nServer: " + streamServer)
     }
+    private var recovery: Task<Void,Never>?
+    private var lastRecovery = Date.distantPast
+    private var watchdog: Task<Void,Never>?
     private var healthySince: Date?
     private var lastAdvance = Date()
     private var lastPosition = -1.0
@@ -58,7 +61,29 @@ struct Now: Codable {
         let buffer = item?.loadedTimeRanges.map { max(0,CMTimeRangeGetEnd($0.timeRangeValue).seconds-pos) }.max() ?? 0
         let raw = !playing || player == nil || item?.status == .failed ? 0 : player?.timeControlStatus == .waitingToPlayAtSpecifiedRate || t.timeIntervalSince(lastAdvance)>2.5 ? 1 : item?.isPlaybackLikelyToKeepUp != true || buffer < 0.5 ? 2 : 3
         if raw == 3 { if healthySince == nil { healthySince=t }; if t.timeIntervalSince(healthySince ?? t)>=5 { health=3 } else if health==0 { health=2 } } else { healthySince=nil;health=raw }
+        if playing, player != nil, (item?.status == .failed || t.timeIntervalSince(lastAdvance) >= 6), recovery == nil, t.timeIntervalSince(lastRecovery) >= 10 { recoverStream() }
         healthDetail = ["Offline","Buffering or stalled","Low buffer or recovering","Healthy"][health]+"\nBuffered: "+String(format:"%.1f s",buffer)
+    }
+    private func recoverStream() {
+        guard playing, let station = selected, recovery == nil else { return }
+        let token = revision
+        let oldBase = base
+        let candidates = oldBase == local ? [remote, local] : [local, remote]
+        lastRecovery = Date()
+        status = "Reconnecting"
+        recovery = Task { [weak self] in
+            guard let self else { return }
+            defer { if self.revision == token { self.recovery = nil } }
+            for root in candidates {
+                guard !Task.isCancelled, self.playing, self.revision == token else { return }
+                guard let endpoint = self.url(root,"/api/stations"), let d = try? await self.data(endpoint), let list = try? JSONDecoder().decode([Station].self,from:d), list.contains(where:{$0.name == station.name}) else { continue }
+                guard !Task.isCancelled, self.playing, self.revision == token else { return }
+                self.recovery = nil
+                self.base = root
+                self.play(station)
+                return
+            }
+        }
     }
     private var observation: NSKeyValueObservation?
     private var poll: Task<Void,Never>?
@@ -132,6 +157,8 @@ struct Now: Codable {
         guard let u = url(base,path(s)+"/stream?codec="+codec+"&bitrate="+String(rate)) else { return }
         streamRoute = base == local ? "Local streaming" : base == remote ? "Remote streaming" : "Unknown connection"
         streamServer = u.host.map { host in host + (u.port.map { ":\($0)" } ?? "") } ?? ""
+        recovery?.cancel(); recovery = nil
+        watchdog?.cancel()
         revision += 1; selected = s; now = nil; art = nil; artURL = nil
         poll?.cancel(); player?.pause()
         do { try AVAudioSession.sharedInstance().setCategory(.playback,mode:.default); try AVAudioSession.sharedInstance().setActive(true) } catch { status = error.localizedDescription }
@@ -144,6 +171,13 @@ struct Now: Codable {
         }
         p.play()
         let token = revision
+        watchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds:1_000_000_000)
+                guard !Task.isCancelled, let self, self.revision == token else { return }
+                self.checkHealth()
+            }
+        }
         poll = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh(token)
@@ -169,7 +203,7 @@ struct Now: Codable {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
     func toggleArt() { album.toggle(); artURL = nil; Task { await refresh(revision) } }
-    func pause() { player?.pause(); playing = false; status = "Paused" }
+    func pause() { recovery?.cancel(); recovery = nil; watchdog?.cancel(); player?.pause(); playing = false; status = "Paused" }
     func resume() { if let selected { play(selected) } }
     func step(_ delta:Int) { guard !stations.isEmpty else { return }; let i = stations.firstIndex(where:{$0.name == selected?.name}) ?? 0; play(stations[(i+delta+stations.count)%stations.count]) }
     func favorite() { guard let name = selected?.name else { return }; var f = favorites; if f.contains(name) { f.removeAll{$0 == name} } else { f.append(name) }; favoriteJSON = String(decoding:(try? JSONEncoder().encode(f)) ?? Data(),as:UTF8.self) }
