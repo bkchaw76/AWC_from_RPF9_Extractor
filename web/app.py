@@ -628,14 +628,33 @@ def mix_command(idx, plan, now, end):
         if length <= 0:
             continue
         shape = []
+        # Speech-bearing standalone DJ/talk items must not inherit music fades.
+        speech_item = kind == "talk" or bed is not None or bool(track.get("bed"))
         spans = ducks + [(at, at+line[2]) for at,line in voices]
-        if spans:
+        if kind == "song":
+            # Include every active overlay, even if the schedule's neighbour
+            # lookup missed it. Merge intervals to avoid double-counting ramps.
+            for other, other_voices, other_bed, _ in plan:
+                if other != item:
+                    spans.extend((other[0]+at-start, other[0]+at+line[2]-start)
+                                 for at,line in other_voices)
+                    if other[2] != "song":
+                        spans.append((other[0]-start, other[1]-start))
+            merged = []
+            for a,b in sorted(spans):
+                if merged and a <= merged[-1][1]:
+                    merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
+                else:
+                    merged.append((a,b))
+            spans = merged
+        if spans and not speech_item:
             shape.append("volume=eval=frame:volume='%s'" % awc_dj.duck_filter(spans))
+        fades = []
         for direction, fade in (("in", fin), ("out", fout)):
             if fade:
-                shape.append("afade=t=%s:st=%.3f:d=%.3f:curve=%s" %
+                fades.append("afade=t=%s:st=%.3f:d=%.3f:curve=%s" %
                              (direction, fade[0], fade[1], SHAPES[fade[2]]))
-        source(track, offset, length, shape=shape)
+        source(track, offset, length, shape=shape + ([] if speech_item else fades))
         if bed:
             source(bed, offset % max(.1, bed["sec"]), length, gain=awc_dj.BED_GAIN, loop=True)
         for at, line in voices:
