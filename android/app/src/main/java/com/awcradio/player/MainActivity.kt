@@ -72,7 +72,7 @@ class MainActivity : Activity() {
   val c=URL(b+path).openConnection() as HttpURLConnection
   c.connectTimeout=5000;c.readTimeout=5000;c.instanceFollowRedirects=false
   if(b.startsWith("https://") && b==remote()) {
-   val u=prefs.getString("user","") ?: ""
+   val u=prefs.getString("user","awcradio") ?: ""
    if(u.isNotEmpty()) c.setRequestProperty("Authorization","Basic "+android.util.Base64.encodeToString((u+":"+(prefs.getString("pass","") ?: "")).toByteArray(),android.util.Base64.NO_WRAP))
   }
   try { if(c.responseCode!=200) error("HTTP "+c.responseCode);return c.inputStream.use { it.readBytes() } } finally { c.disconnect() }
@@ -92,7 +92,7 @@ class MainActivity : Activity() {
   nav.addView(button("Radio"){favoritesOnly=false;renderStations()},LinearLayout.LayoutParams(0,-2,1f))
   nav.addView(button("★ Favourites"){favoritesOnly=true;renderStations()},LinearLayout.LayoutParams(0,-2,1f))
   nav.addView(button("Settings"){settings()},LinearLayout.LayoutParams(0,-2,1f));home.addView(nav)
-  search=EditText(this).apply{hint="Find a station";setTextColor(Color.WHITE);setHintTextColor(0xffaab2c1.toInt());singleLine=true};home.addView(search)
+  search=EditText(this).apply{hint="Find a station";setTextColor(Color.WHITE);setHintTextColor(0xffaab2c1.toInt());setSingleLine(true)};home.addView(search)
   search.addTextChangedListener(object:TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){renderStations()};override fun afterTextChanged(s:Editable?){} })
   val scroll=ScrollView(this);list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};scroll.addView(list);home.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   val mini=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),dp(8),dp(8),dp(8));background=rounded(0xff1c2230.toInt(),12)}
@@ -168,7 +168,7 @@ class MainActivity : Activity() {
  private fun expand(open:Boolean){if(current.isEmpty()&&open)return;home.visibility=if(open)View.GONE else View.VISIBLE;(expanded.parent as View).visibility=if(open)View.VISIBLE else View.GONE}
  override fun onBackPressed(){if(home.visibility==View.GONE)expand(false) else super.onBackPressed()}
  private fun toggle(){val p=controller ?: return;if(p.playWhenReady)p.pause() else if(current.isNotEmpty())play(current)}
- private fun updatePlayer(){val p=controller;val playing=p?.playWhenReady==true;miniPlay.text=if(playing)"Ⅱ" else "▶";playButton.text=miniPlay.text;star.text=if(favs().contains(current))"★" else "☆";val healthy=p?.isPlaying==true;live.text=(if(healthy)"▂▄▆ LIVE" else if(playing)"▂ Buffering" else "OFFLINE")+"\n"+codec().uppercase()+" · "+rate()+" kbps";live.setTextColor(if(healthy)0xff65c797.toInt() else if(playing)0xffffcf69.toInt() else Color.LTGRAY);val dur=(endTime-startTime).coerceAtLeast(0.0);val pos=(System.currentTimeMillis()/1000.0-startTime).coerceIn(0.0,dur);progress.progress=if(dur>0)(pos/dur*1000).toInt() else 0;fun fmt(v:Double)=String.format("%d:%02d",v.toInt()/60,v.toInt()%60);times.text=fmt(pos)+" / "+fmt(dur);if(sleepUntil>0&&System.currentTimeMillis()>=sleepUntil){p?.pause();sleepUntil=0}}
+ private fun updatePlayer(){val p=controller;val playing=p?.playWhenReady==true;miniPlay.text=if(playing)"Ⅱ" else "▶";playButton.text=miniPlay.text;star.text=if(favs().contains(current))"★" else "☆";val healthy=p?.isPlaying==true;live.text=(if(healthy)"▂▄▆ LIVE" else if(playing)"▂ Buffering" else "OFFLINE")+"\n"+codec().uppercase()+" · "+rate()+" kbps";live.setTextColor(if(healthy)0xff65c797.toInt() else if(playing)0xffffcf69.toInt() else Color.LTGRAY);val dur=(endTime-startTime).coerceAtLeast(0.0);val pos=(System.currentTimeMillis()/1000.0-startTime).coerceIn(0.0,dur);progress.progress=if(dur>0)(pos/dur*1000).toInt() else 0;times.text=String.format("%d:%02d / %d:%02d",pos.toInt()/60,pos.toInt()%60,dur.toInt()/60,dur.toInt()%60);if(sleepUntil>0&&System.currentTimeMillis()>=sleepUntil){p?.pause();sleepUntil=0}}
  private fun renderStations(){list.removeAllViews();val names=stations.filter{(!favoritesOnly||favs().contains(it))&&it.contains(search.text.toString(),true)};for(group in names.chunked(2)){val row=LinearLayout(this);for(n in group){val tile=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(8),dp(12),dp(8),dp(12));background=rounded(if(n==current)0xff373043.toInt() else 0xff212633.toInt(),13);setOnClickListener{play(n)}};val img=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER};tile.addView(img,LinearLayout.LayoutParams(dp(90),dp(90)));tile.addView(label(n,14f).apply{gravity=Gravity.CENTER});row.addView(tile,LinearLayout.LayoutParams(0,dp(150),1f).apply{setMargins(dp(5),dp(5),dp(5),dp(5))});val cached=logos.get(n);if(cached!=null)img.setImageBitmap(cached) else images.execute{try{val bytes=request("/api/logo/"+enc(n));val bm=BitmapFactory.decodeByteArray(bytes,0,bytes.size);if(bm!=null){logos.put(n,bm);runOnUiThread{img.setImageBitmap(bm)}}}catch(e:Exception){}}};if(group.size==1)row.addView(View(this),LinearLayout.LayoutParams(0,1,1f));list.addView(row)}}
  override fun onDestroy(){handler.removeCallbacksAndMessages(null);future?.let{MediaController.releaseFuture(it)};worker.shutdownNow();images.shutdownNow();super.onDestroy()}
 }
