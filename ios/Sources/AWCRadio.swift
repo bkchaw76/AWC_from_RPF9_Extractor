@@ -327,9 +327,11 @@ struct ContentView: View {
                 .zIndex(3)
             let artSize = min(w-48,max(80,min(h*0.34,h-440)))
             let artTop: CGFloat = h < 750 ? 84 : 96
-            artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,52,p))
-                .clipShape(RoundedRectangle(cornerRadius:mix(24,12,p)))
-                .position(x:mix(w/2,60,p),y:mix(artTop+artSize/2,miniY,p))
+            let artProgress = min(1,max(0,(p-0.85)/0.15))
+            let draggedArtY = artTop + artSize/2 + p*(h-miniHeight)
+            artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,52,artProgress))
+                .clipShape(RoundedRectangle(cornerRadius:mix(24,12,artProgress)))
+                .position(x:mix(w/2,60,artProgress),y:mix(draggedArtY,miniY,artProgress))
                 .allowsHitTesting(false)
                 .zIndex(4)
         }
