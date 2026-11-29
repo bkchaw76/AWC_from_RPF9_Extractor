@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import AVKit
 import MediaPlayer
 import Security
@@ -262,6 +263,45 @@ struct ContentView: View {
     private var background: Color { dark ? Color(red:0.067,green:0.075,blue:0.106) : Color(red:0.96,green:0.96,blue:0.98) }
     private var tile: Color { dark ? Color(red:0.129,green:0.149,blue:0.2) : .white }
     private var selectedTile: Color { dark ? Color(red:0.216,green:0.188,blue:0.263) : Color(red:1,green:0.91,blue:0.88) }
+    @State private var artworkTint = Color(red:0.75,green:0.35,blue:0.49)
+    private var currentArtwork: UIImage? { (r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]} }
+    private func updateArtworkTint(_ image: UIImage?) {
+        let fallback = Color(red:0.75,green:0.35,blue:0.49)
+        guard let cg = image?.cgImage else { artworkTint = fallback; return }
+        let side = 24
+        var pixels = [UInt8](repeating:0,count:side*side*4)
+        let sampled = pixels.withUnsafeMutableBytes { bytes -> Bool in
+            guard let ctx = CGContext(data:bytes.baseAddress,width:side,height:side,bitsPerComponent:8,bytesPerRow:side*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) else { return false }
+            ctx.interpolationQuality = .medium
+            ctx.draw(cg,in:CGRect(x:0,y:0,width:side,height:side))
+            return true
+        }
+        guard sampled else { artworkTint = fallback; return }
+        var bins = [Int:(weight:Double,r:Double,g:Double,b:Double)]()
+        for i in stride(from:0,to:pixels.count,by:4) {
+            let alpha = Double(pixels[i+3])/255
+            guard alpha > 0.5 else { continue }
+            let red = min(1,Double(pixels[i])/255/alpha)
+            let green = min(1,Double(pixels[i+1])/255/alpha)
+            let blue = min(1,Double(pixels[i+2])/255/alpha)
+            let hi = max(red,max(green,blue)), lo = min(red,min(green,blue))
+            let saturation = hi > 0 ? (hi-lo)/hi : 0
+            guard hi > 0.12, saturation > 0.12 else { continue }
+            let key = Int(red*5)*36 + Int(green*5)*6 + Int(blue*5)
+            let weight = alpha * (0.2+saturation) * (0.3+hi)
+            let old = bins[key] ?? (weight:0,r:0,g:0,b:0)
+            bins[key] = (old.weight+weight,old.r+red*weight,old.g+green*weight,old.b+blue*weight)
+        }
+        guard let best = bins.values.max(by:{$0.weight < $1.weight}), best.weight > 0 else { artworkTint = fallback; return }
+        let tint = Color(red:best.r/best.weight,green:best.g/best.weight,blue:best.b/best.weight)
+        withAnimation(.easeInOut(duration:0.45)) { artworkTint = tint }
+    }
+    private var artworkGradient: some View {
+        ZStack {
+            dark ? Color(red:0.055,green:0.055,blue:0.075) : Color(red:0.98,green:0.98,blue:0.99)
+            LinearGradient(colors:[artworkTint.opacity(dark ? 0.48 : 0.24),artworkTint.opacity(dark ? 0.18 : 0.08),.clear],startPoint:.topLeading,endPoint:.bottomTrailing)
+        }
+    }
     private func artwork(_ image:UIImage?,size:CGFloat) -> some View {
         Group { if let image { Image(uiImage:image).resizable().scaledToFit() } else { Image(systemName:"radio").font(.system(size:size*0.35)).foregroundStyle(.secondary) } }.frame(width:size,height:size)
     }
@@ -337,6 +377,8 @@ struct ContentView: View {
         }
         }
         .preferredColorScheme(chosenScheme).tint(coral)
+        .onAppear { updateArtworkTint(currentArtwork) }
+        .onChange(of:currentArtwork) { image in updateArtworkTint(image) }
         .task { await r.connect() }
         .task { while !Task.isCancelled { r.checkHealth();try? await Task.sleep(nanoseconds:1_000_000_000) } }
         .sheet(isPresented:$settings){settingsView}
@@ -347,7 +389,7 @@ struct ContentView: View {
     private var expandedPlayer: some View {
         GeometryReader { geo in
             ZStack {
-                LinearGradient(colors:dark ? [Color(red:0.4,green:0.188,blue:0.278),Color(red:0.094,green:0.075,blue:0.129)] : [Color(red:1,green:0.86,blue:0.87),Color(red:0.98,green:0.96,blue:0.99)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
+                artworkGradient.ignoresSafeArea()
                 VStack(spacing: geo.size.height < 750 ? 8 : 14) {
                     Capsule().fill(Color.primary.opacity(0.42)).frame(width:36,height:4).padding(.top,4).accessibilityHidden(true)
                     VStack(spacing: geo.size.height < 750 ? 8 : 14) {
