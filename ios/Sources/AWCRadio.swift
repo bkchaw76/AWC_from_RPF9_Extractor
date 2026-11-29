@@ -500,7 +500,7 @@ struct ContentView: View {
                             }.buttonStyle(.plain)
                         }
                     }.padding(.bottom,160)
-                }.ignoresSafeArea(.container,edges:.bottom)
+                }
                 }
             }.padding(.horizontal,18).padding(.top,18)
         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
@@ -600,19 +600,18 @@ struct ContentView: View {
             TabView(selection: Binding(get:{mainTab},set:{selectTab($0)})) {
                 ForEach(navNames.indices,id:\.self) { i in
                     mainContent(navNames[i])
-                        // Keep tab content out of the player presentation transaction.
-                        // The native accessory remains the zoom transition source.
-                        .animation(nil, value: expanded)
+                        .ignoresSafeArea(.container, edges: .bottom)
                         .tabItem { Label(navNames[i],systemImage:navSymbols[i]) }
                         .tag(navNames[i])
                 }
             }
             .tabBarMinimizeBehavior(.never)
-            .tabViewBottomAccessory { playerSource(nativeMiniPlayer) }
+            .tabViewBottomAccessory {
+                playerSource(nativeMiniPlayer.frame(height: 52))
+            }
         } else {
             VStack(spacing:8) {
                 mainContent(mainTab)
-                    .animation(nil, value: expanded)
                 playerSource(nativeMiniPlayer.modifier(MiniPlayerGlass())).padding(.horizontal,18)
                 legacyBottomNavigation
             }
