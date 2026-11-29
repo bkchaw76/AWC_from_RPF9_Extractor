@@ -329,7 +329,7 @@ struct ContentView: View {
         Group { if let image { Image(uiImage:image).resizable().scaledToFit() } else { Image(systemName:"radio").font(.system(size:size*0.35)).foregroundStyle(.secondary) } }.frame(width:size,height:size)
     }
     private let navNames = ["Radio","Shows","Favorites","Search"]
-    private let navSymbols = ["radio","mic.fill","star.fill","magnifyingglass"]
+    private let navSymbols = ["dot.radiowaves.left.and.right","mic.fill","star.fill","magnifyingglass"]
     @State private var navDragX: CGFloat?
     private func selectTab(_ name: String) {
         let changed = mainTab != name
