@@ -507,8 +507,8 @@ struct ContentView: View {
                                 }
                             }
                         }
-                    }.padding(.bottom,160)
-                }.ignoresSafeArea(.container,edges:.bottom)
+                    }.padding(.bottom,16)
+                }
                 }
             }.padding(.horizontal,18).padding(.top,18)
         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
@@ -526,8 +526,8 @@ struct ContentView: View {
                         }.frame(maxWidth:.infinity).frame(height:150).background(tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(Color.primary.opacity(0.12)))
                     }.buttonStyle(.plain)
                 }
-            }.padding(.bottom,160)
-        }.ignoresSafeArea(.container,edges:.bottom)
+            }.padding(.bottom,16)
+        }
     }
     private func episodeActive(_ show: RadioShow, _ ep: ShowEpisode) -> Bool {
         r.selected?.name == show.name && r.episode?.id == ep.id
@@ -583,8 +583,8 @@ struct ContentView: View {
                         Divider()
                     }
                 }
-            }.padding(.bottom,160)
-        }.ignoresSafeArea(.container,edges:.bottom)
+            }.padding(.bottom,16)
+        }
     }
     private var nativeMiniPlayer: some View {
         HStack(spacing:12) {
@@ -613,7 +613,7 @@ struct ContentView: View {
                         .tag(navNames[i])
                 }
             }
-            .tabBarMinimizeBehavior(.onScrollDown)
+            .tabBarMinimizeBehavior(.never)
             .tabViewBottomAccessory { playerSource(nativeMiniPlayer) }
         } else {
             VStack(spacing:8) {
