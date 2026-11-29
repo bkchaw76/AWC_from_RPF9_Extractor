@@ -263,8 +263,8 @@ struct ContentView: View {
     @State private var sleepDeadline: Date?
     private func sleepLabel(at now: Date) -> String {
         guard let deadline = sleepDeadline else { return "Sleep timer" }
-        let remaining = max(0, Int(ceil(deadline.timeIntervalSince(now))))
-        return String(format: "Sleep in %02d:%02d", remaining / 60, remaining % 60)
+        let remaining = max(0, Int(ceil(deadline.timeIntervalSince(now) / 60)))
+        return "Sleep in \(remaining) min"
     }
     private var coral: Color { dark ? Color(red:1,green:0.455,blue:0.345) : Color(red:0.77,green:0.22,blue:0.13) }
     private var background: Color { dark ? Color(red:0.067,green:0.075,blue:0.106) : Color(red:0.96,green:0.96,blue:0.98) }
@@ -432,7 +432,7 @@ struct ContentView: View {
                             Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "pause.fill":"play.fill").font(.system(size:30)).frame(width:76,height:76).background(dark ? Color.white : Color.black).foregroundStyle(dark ? Color.black : Color.white).clipShape(Circle())}
                             Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
                         }.buttonStyle(.plain).padding(.bottom,4)
-                        Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");TimelineView(.periodic(from: .now, by: 1)) { context in Text(sleepLabel(at: context.date)).monospacedDigit() }}.frame(maxWidth:.infinity).padding(10).contentShape(Rectangle()).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
+                        Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");TimelineView(.periodic(from: sleepDeadline ?? .now, by: 60)) { context in Text(sleepLabel(at: context.date)).monospacedDigit() }}.frame(maxWidth:.infinity).padding(10).contentShape(Rectangle()).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
                         Text("Next up: "+([r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — ").isEmpty ? "Not available" : [r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — "))).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                         RoutePicker().frame(width:36,height:36)
                     }.padding(.horizontal,24).padding(.vertical,8).frame(maxWidth:440).frame(maxWidth:.infinity).fixedSize(horizontal:false,vertical:true)
