@@ -337,6 +337,23 @@ struct ContentView: View {
         if changed && name == "Shows" { Task { await r.loadShows() } }
     }
     private var bottomNavigation: some View {
+        Group {
+            if #available(iOS 26.0, *) {
+                TabView(selection: Binding(get: { mainTab }, set: { selectTab($0) })) {
+                    ForEach(navNames.indices,id:\.self) { i in
+                        Color.clear
+                            .tabItem { Label(navNames[i],systemImage:navSymbols[i]) }
+                            .tag(navNames[i])
+                    }
+                }
+                .tabBarMinimizeBehavior(.never)
+                .frame(height:72)
+            } else {
+                legacyBottomNavigation
+            }
+        }
+    }
+    private var legacyBottomNavigation: some View {
         GeometryReader { geo in
             let cell = geo.size.width / 4
             let index = navNames.firstIndex(of:mainTab) ?? 0
