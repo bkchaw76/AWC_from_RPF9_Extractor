@@ -390,11 +390,8 @@ struct ContentView: View {
                     })
         }.frame(height:52).padding(5).modifier(MiniPlayerGlass()).padding(.horizontal,18).padding(.bottom,8)
     }
-    var body: some View {
-        GeometryReader { root in
-        ZStack {
-            background.ignoresSafeArea()
-            VStack(alignment:.leading,spacing:12) {
+    private func mainContent(_ section: String) -> some View {
+        VStack(alignment:.leading,spacing:12) {
                 HStack {
                     Text("📻 VI Radio").font(.largeTitle.bold()).foregroundStyle(coral)
                     Spacer()
@@ -403,8 +400,8 @@ struct ContentView: View {
                     }.buttonStyle(.plain).accessibilityLabel("Settings")
                 }
                 Text(r.status == "Ready" ? "\(r.stations.count) stations ready" : r.status).font(.subheadline).foregroundStyle(.secondary)
-                if mainTab == "Search" { TextField("Find a station",text:$search).padding(12).modifier(RadioGlass(radius:12,tint:.clear)) }
-                if mainTab == "Shows" {
+                if section == "Search" { TextField("Find a station",text:$search).padding(12).modifier(RadioGlass(radius:12,tint:.clear)) }
+                if section == "Shows" {
                     ScrollView {
                         VStack(alignment:.leading,spacing:16) {
                             if !r.showsStatus.isEmpty { Text(r.showsStatus).foregroundStyle(.secondary) }
@@ -414,55 +411,72 @@ struct ContentView: View {
                                     HStack { Image(systemName:"mic"); Text(episode.title); Spacer(); Text(time(episode.duration)).font(.caption).foregroundStyle(.secondary) }.padding(10)
                                 }
                             }
-                        }.frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,180)
+                        }.frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,16)
                     }
                 } else {
                 ScrollView {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
-                        ForEach(r.stations.filter{ (mainTab != "Favorites" || r.favorites.contains($0.name)) && (mainTab != "Search" || search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
+                        ForEach(r.stations.filter{ (section != "Favorites" || r.favorites.contains($0.name)) && (section != "Search" || search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
                             Button { r.play(s) } label: {
                                 VStack(spacing:9) { artwork(r.logos[s.name],size:90);Text(s.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.center) }.frame(maxWidth:.infinity).frame(height:150).background(r.selected?.name == s.name ? selectedTile : tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(r.selected?.name == s.name ? coral : Color.primary.opacity(0.12)))
                             }.buttonStyle(.plain)
                         }
-                    }.padding(.bottom,164)
+                    }.padding(.bottom,16)
                 }
                 }
             }.padding(18)
+        .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
+        .background(background)
+    }
+    private var nativeMiniPlayer: some View {
+        HStack(spacing:12) {
+            Button { if r.selected != nil { settle(true) } } label: {
+                HStack(spacing:12) {
+                    artwork(currentArtwork,size:44).clipShape(RoundedRectangle(cornerRadius:9))
+                    VStack(alignment:.leading,spacing:3) {
+                        Text(r.selected?.name ?? "Choose a station").bold().lineLimit(1)
+                        Text([r.now?.displayTitle ?? "Live radio",r.now?.displayArtist ?? ""].filter{ !$0.isEmpty }.joined(separator:" — ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength:0)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Button { if r.playing { r.pause() } else { r.resume() } } label: {
+                Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:44,height:44)
+            }.buttonStyle(.plain)
+        }.padding(.horizontal,12).padding(.vertical,4)
+    }
+    @ViewBuilder private var mainNavigation: some View {
+        if #available(iOS 26.0, *) {
+            TabView(selection: Binding(get:{mainTab},set:{selectTab($0)})) {
+                ForEach(navNames.indices,id:\.self) { i in
+                    mainContent(navNames[i])
+                        .tabItem { Label(navNames[i],systemImage:navSymbols[i]) }
+                        .tag(navNames[i])
+                }
+            }
+            .tabBarMinimizeBehavior(.never)
+            .tabViewBottomAccessory { nativeMiniPlayer.opacity(Double(morph)) }
+        } else {
+            VStack(spacing:8) {
+                mainContent(mainTab)
+                nativeMiniPlayer.modifier(MiniPlayerGlass()).padding(.horizontal,18)
+                legacyBottomNavigation
+            }
+        }
+    }
+    var body: some View {
+        GeometryReader { root in
+        ZStack {
+            background.ignoresSafeArea()
+            mainNavigation
                 .scaleEffect(0.94 + 0.06 * min(1,collapse))
                 .brightness(-0.18 * Double(1-min(1,collapse)))
                 .allowsHitTesting(!expanded)
-            VStack {
-                HStack(spacing:13) {
-                    Button { if r.selected != nil { settle(true) } } label: {
-                        HStack { artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:52).clipShape(RoundedRectangle(cornerRadius:12)).opacity(0);VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text([r.now?.displayTitle ?? "Live radio",r.now?.displayArtist ?? ""].filter{ !$0.isEmpty }.joined(separator:" — ")).font(.subheadline.weight(.regular)).foregroundStyle(Color.secondary).lineLimit(1)};Spacer() }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                    Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).foregroundStyle(Color.primary)}.buttonStyle(.plain)
-                }.padding(.horizontal,16).padding(.vertical,9).opacity(Double(morph))
-            }.padding(.horizontal,18).padding(.bottom,92).frame(maxHeight:.infinity,alignment:.bottom).allowsHitTesting(!expanded).zIndex(2)
-            VStack {
-                bottomNavigation
-            }.padding(.horizontal,0).padding(.bottom,0).frame(maxHeight:.infinity,alignment:.bottom).opacity(Double(morph)).allowsHitTesting(!expanded).zIndex(2)
             let p = max(0,collapse)
             let w = root.size.width
             let h = root.size.height
             let miniHeight: CGFloat = 72
             let miniY = h - 92 - miniHeight/2
-            let panelWidth = mix(w,w-36,morph)
-            let panelHeight = mix(h,miniHeight,morph)
-            let panelY = mix(h/2+p*(h-miniHeight),miniY,morph)
-            RoundedRectangle(cornerRadius:mix(0,miniHeight/2,p),style:.continuous)
-                .fill(background.opacity(0.96))
-                .frame(width:panelWidth,height:panelHeight)
-                .opacity(Double(1-morph))
-                .position(x:w/2,y:panelY)
-                .allowsHitTesting(false)
-                .zIndex(1)
-            Color.clear.modifier(MiniPlayerGlass())
-                .frame(width:w-36,height:miniHeight)
-                .opacity(Double(morph))
-                .position(x:w/2,y:miniY)
-                .allowsHitTesting(false)
-                .zIndex(1)
             artworkGradient
                 .frame(width:w,height:h + root.safeAreaInsets.top + root.safeAreaInsets.bottom)
                 .clipShape(RoundedRectangle(cornerRadius:mix(42,38,p),style:.continuous))
@@ -484,6 +498,7 @@ struct ContentView: View {
             artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,52,artProgress))
                 .clipShape(RoundedRectangle(cornerRadius:mix(24,12,artProgress)))
                 .position(x:mix(w/2,60,artProgress),y:mix(draggedArtY,miniY,artProgress))
+                .opacity(Double(1-morph))
                 .allowsHitTesting(false)
                 .zIndex(4)
         }
