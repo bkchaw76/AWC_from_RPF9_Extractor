@@ -45,10 +45,12 @@ struct Now: Codable {
     @Published var djMessage = "Reading server setting…"
     @Published var stations: [Station] = []
     @Published var shows: [RadioShow] = []
+    @Published var showLogos: [String:UIImage] = [:]
+    @Published var episode: ShowEpisode?
     @Published var showsStatus = "Loading shows…"
     func loadShows() async {
         guard let u = url(base,"/api/podcasts") else { showsStatus = "Connect to server first"; return }
-        do { shows = try JSONDecoder().decode([RadioShow].self,from:try await data(u)); showsStatus = shows.isEmpty ? "No shows available" : "" } catch { showsStatus = "Unable to load shows" }
+        do { shows = try JSONDecoder().decode([RadioShow].self,from:try await data(u)); showsStatus = shows.isEmpty ? "No shows available" : ""; let root = base; for show in shows { if let u = url(root,"/api/logo/"+(show.name.addingPercentEncoding(withAllowedCharacters:.alphanumerics) ?? "")), let d = try? await data(u), let image = UIImage(data:d), base == root { showLogos[show.name] = image } } } catch { showsStatus = "Unable to load shows" }
     }
     @Published var selected: Station?
     @Published var now: Now?
@@ -72,6 +74,7 @@ struct Now: Codable {
     private var lastAdvance = Date()
     private var lastPosition = -1.0
     func checkHealth() {
+        if episode != nil { return }
         let t = Date(); let pos = player?.currentTime().seconds ?? 0
         if pos.isFinite && pos != lastPosition { lastPosition = pos; lastAdvance = t }
         let item = player?.currentItem
@@ -176,7 +179,7 @@ struct Now: Codable {
         streamServer = u.host.map { host in host + (u.port.map { ":\($0)" } ?? "") } ?? ""
         recovery?.cancel(); recovery = nil
         watchdog?.cancel()
-        revision += 1; selected = s; now = nil; art = nil; artURL = nil
+        revision += 1; episode = nil; selected = s; now = nil; art = nil; artURL = nil
         poll?.cancel(); player?.pause()
         do { try AVAudioSession.sharedInstance().setCategory(.playback,mode:.default); try AVAudioSession.sharedInstance().setActive(true) } catch { status = error.localizedDescription }
         let asset = AVURLAsset(url:u,options:["AVURLAssetHTTPHeaderFieldsKey":headers(u)])
@@ -219,10 +222,27 @@ struct Now: Codable {
         if let art { info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize:art.size){_ in art} }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
-    func toggleArt() { album.toggle(); artURL = nil; Task { await refresh(revision) } }
+    func toggleArt() { guard episode == nil else { return }; album.toggle(); artURL = nil; Task { await refresh(revision) } }
     func pause() { recovery?.cancel(); recovery = nil; watchdog?.cancel(); player?.pause(); playing = false; status = "Paused" }
-    func resume() { if let selected { play(selected) } }
-    func step(_ delta:Int) { guard !stations.isEmpty else { return }; let i = stations.firstIndex(where:{$0.name == selected?.name}) ?? 0; play(stations[(i+delta+stations.count)%stations.count]) }
+    func resume() { if episode != nil { player?.play(); playing = true; status = "Playing" } else if let selected { play(selected) } }
+    func playEpisode(_ show: RadioShow, _ item: ShowEpisode) {
+        guard let u = url(base,"/api/podcasts/"+(show.name.addingPercentEncoding(withAllowedCharacters:.alphanumerics) ?? "")+"/\(item.id)/audio") else { return }
+        recovery?.cancel(); recovery = nil; watchdog?.cancel(); poll?.cancel(); revision += 1
+        observation = nil; player?.pause()
+        selected = Station(name:show.name); episode = item
+        now = Now(kind:"song",start:nil,end:nil,next_song:nil,title:item.title,artist:show.name,artwork:nil)
+        art = showLogos[show.name]; artURL = nil
+        try? AVAudioSession.sharedInstance().setCategory(.playback,mode:.default)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let asset = AVURLAsset(url:u,options:["AVURLAssetHTTPHeaderFieldsKey":headers(u)])
+        let p = AVPlayer(playerItem:AVPlayerItem(asset:asset))
+        player = p; playing = true; status = "Playing"; health = 0
+        p.play()
+        var info: [String:Any] = [MPMediaItemPropertyTitle:item.title,MPMediaItemPropertyArtist:show.name,MPMediaItemPropertyPlaybackDuration:item.duration,MPNowPlayingInfoPropertyPlaybackRate:1.0]
+        if let art { info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize:art.size){_ in art} }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+    func step(_ delta:Int) { if let episode, let show = shows.first(where:{$0.name == selected?.name}), let i = show.episodes.firstIndex(where:{$0.id == episode.id}) { let j = i+delta; if show.episodes.indices.contains(j) { playEpisode(show,show.episodes[j]) }; return }; guard !stations.isEmpty else { return }; let i = stations.firstIndex(where:{$0.name == selected?.name}) ?? 0; play(stations[(i+delta+stations.count)%stations.count]) }
     func favorite() { guard let name = selected?.name else { return }; var f = favorites; if f.contains(name) { f.removeAll{$0 == name} } else { f.append(name) }; favoriteJSON = String(decoding:(try? JSONEncoder().encode(f)) ?? Data(),as:UTF8.self) }
 }
 struct RoutePicker: UIViewRepresentable {
@@ -284,6 +304,8 @@ struct ContentView: View {
     @ViewBuilder private var sleepOptions: some View {
         ForEach([0,15,30,60,90],id:\.self){minutes in Button(minutes==0 ? "Off":"\(minutes) minutes"){sleepTask?.cancel();sleepDeadline=nil;if minutes>0 {sleepDeadline=Date().addingTimeInterval(Double(minutes)*60);sleepTask=Task {try? await Task.sleep(nanoseconds:UInt64(minutes)*60_000_000_000);if !Task.isCancelled {r.pause();sleepDeadline=nil}}}}}
     }
+    @State private var selectedShow: RadioShow?
+    @State private var reverseEpisodes = false
     @State private var search = ""
     @State private var sleepMenu = false
     @State private var diagnostics = false
@@ -415,17 +437,7 @@ struct ContentView: View {
                 Text(r.status == "Ready" ? "\(r.stations.count) stations ready" : r.status).font(.subheadline).foregroundStyle(.secondary)
                 if section == "Search" { TextField("Find a station",text:$search).padding(12).modifier(RadioGlass(radius:12,tint:.clear)) }
                 if section == "Shows" {
-                    ScrollView {
-                        VStack(alignment:.leading,spacing:16) {
-                            if !r.showsStatus.isEmpty { Text(r.showsStatus).foregroundStyle(.secondary) }
-                            ForEach(r.shows) { show in
-                                Text(show.name).font(.headline)
-                                ForEach(show.episodes) { episode in
-                                    HStack { Image(systemName:"mic"); Text(episode.title); Spacer(); Text(time(episode.duration)).font(.caption).foregroundStyle(.secondary) }.padding(10)
-                                }
-                            }
-                        }.frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,160)
-                    }.ignoresSafeArea(.container,edges:.bottom)
+                    if let show = selectedShow { showDetail(show) } else { showGrid }
                 } else {
                 ScrollView {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
@@ -440,6 +452,48 @@ struct ContentView: View {
             }.padding(.horizontal,18).padding(.top,18)
         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
         .background(background.ignoresSafeArea())
+    }
+    private var showGrid: some View {
+        ScrollView {
+            if !r.showsStatus.isEmpty { Text(r.showsStatus).foregroundStyle(.secondary) }
+            LazyVGrid(columns:[GridItem(.flexible(),spacing:12),GridItem(.flexible(),spacing:12)],spacing:12) {
+                ForEach(r.shows) { show in
+                    Button { withAnimation(.smooth) { selectedShow = show; reverseEpisodes = false } } label: {
+                        VStack(spacing:9) {
+                            artwork(r.showLogos[show.name],size:90)
+                            Text(show.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.center)
+                        }.frame(maxWidth:.infinity).frame(height:150).background(tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(Color.primary.opacity(0.12)))
+                    }.buttonStyle(.plain)
+                }
+            }.padding(.bottom,160)
+        }.ignoresSafeArea(.container,edges:.bottom)
+    }
+    private func showDetail(_ show: RadioShow) -> some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:18) {
+                HStack {
+                    Button { withAnimation(.smooth) { selectedShow = nil } } label: { Image(systemName:"chevron.left").frame(width:44,height:44).modifier(RadioGlass(radius:22,tint:.clear)) }
+                    Spacer()
+                    Button { reverseEpisodes.toggle() } label: { Image(systemName:"arrow.up.arrow.down").frame(width:44,height:44).modifier(RadioGlass(radius:22,tint:.clear)) }
+                }.buttonStyle(.plain)
+                VStack(spacing:14) {
+                    artwork(r.showLogos[show.name],size:240).clipShape(RoundedRectangle(cornerRadius:18))
+                    Text(show.name).font(.title.bold()).multilineTextAlignment(.center)
+                    if let first = show.episodes.last {
+                        Button { r.playEpisode(show,first) } label: { Label("Play Episode",systemImage:"play.fill").font(.headline).padding(.horizontal,26).padding(.vertical,14).background(Color.primary,in:Capsule()).foregroundStyle(background) }.buttonStyle(.plain)
+                    }
+                    Text("\(show.episodes.count) episodes").foregroundStyle(.secondary)
+                }.frame(maxWidth:.infinity).padding(.vertical,18).background(tile,in:RoundedRectangle(cornerRadius:24))
+                Text("Episodes").font(.title2.bold())
+                ForEach(reverseEpisodes ? Array(show.episodes.reversed()) : show.episodes) { ep in
+                    VStack(alignment:.leading,spacing:10) {
+                        Text(ep.title).font(.headline)
+                        Button { r.playEpisode(show,ep) } label: { Label(time(ep.duration),systemImage:"play.fill").font(.subheadline.weight(.semibold)).foregroundStyle(coral).padding(.horizontal,14).padding(.vertical,8).background(tile,in:Capsule()) }.buttonStyle(.plain)
+                        Divider()
+                    }
+                }
+            }.padding(.bottom,160)
+        }.ignoresSafeArea(.container,edges:.bottom)
     }
     private var nativeMiniPlayer: some View {
         HStack(spacing:12) {
