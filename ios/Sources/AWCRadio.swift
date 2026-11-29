@@ -320,9 +320,15 @@ struct ContentView: View {
         ZStack {
             background.ignoresSafeArea()
             VStack(alignment:.leading,spacing:12) {
-                Text("📻 VI Radio").font(.largeTitle.bold()).foregroundStyle(coral)
+                HStack {
+                    Text("📻 VI Radio").font(.largeTitle.bold()).foregroundStyle(coral)
+                    Spacer()
+                    Button { settings = true } label: {
+                        Image(systemName:"gearshape").font(.system(size:22,weight:.medium)).foregroundStyle(Color.primary).frame(width:44,height:44).modifier(RadioGlass(radius:22,tint:.clear))
+                    }.buttonStyle(.plain).accessibilityLabel("Settings")
+                }
                 Text(r.status == "Ready" ? "\(r.stations.count) stations ready" : r.status).font(.subheadline).foregroundStyle(.secondary)
-                HStack { tab("Radio",active:!onlyFavorites){onlyFavorites=false};tab("★ Favourites",active:onlyFavorites){onlyFavorites=true};tab("Settings",active:false){settings=true} }
+                HStack { tab("Radio",active:!onlyFavorites){onlyFavorites=false};tab("★ Favourites",active:onlyFavorites){onlyFavorites=true} }
                 TextField("Find a station",text:$search).padding(12).modifier(RadioGlass(radius:12,tint:.clear))
                 ScrollView {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
