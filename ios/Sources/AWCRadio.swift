@@ -47,6 +47,8 @@ struct Now: Codable {
     @Published var shows: [RadioShow] = []
     @Published var showLogos: [String:UIImage] = [:]
     @Published var episode: ShowEpisode?
+    @Published var episodePosition: Double = 0
+    @Published var episodeLoading = false
     @Published var showsStatus = "Loading shows…"
     func loadShows() async {
         guard let u = url(base,"/api/podcasts") else { showsStatus = "Connect to server first"; return }
@@ -74,7 +76,7 @@ struct Now: Codable {
     private var lastAdvance = Date()
     private var lastPosition = -1.0
     func checkHealth() {
-        if episode != nil { return }
+        if let episode { let position = player?.currentTime().seconds ?? 0; if position.isFinite { episodePosition = max(0,position) }; episodeLoading = player?.timeControlStatus == .waitingToPlayAtSpecifiedRate || player?.currentItem?.status == .unknown; if episodePosition >= episode.duration - 0.2 && episode.duration > 0 && !episodeLoading { playing = false }; return }
         let t = Date(); let pos = player?.currentTime().seconds ?? 0
         if pos.isFinite && pos != lastPosition { lastPosition = pos; lastAdvance = t }
         let item = player?.currentItem
@@ -229,7 +231,7 @@ struct Now: Codable {
         guard let u = url(base,"/api/podcasts/"+(show.name.addingPercentEncoding(withAllowedCharacters:.alphanumerics) ?? "")+"/\(item.id)/audio") else { return }
         recovery?.cancel(); recovery = nil; watchdog?.cancel(); poll?.cancel(); revision += 1
         observation = nil; player?.pause()
-        selected = Station(name:show.name); episode = item
+        selected = Station(name:show.name); episode = item; episodePosition = 0; episodeLoading = true
         now = Now(kind:"song",start:nil,end:nil,next_song:nil,title:item.title,artist:show.name,artwork:nil)
         art = showLogos[show.name]; artURL = nil
         try? AVAudioSession.sharedInstance().setCategory(.playback,mode:.default)
@@ -468,6 +470,32 @@ struct ContentView: View {
             }.padding(.bottom,160)
         }.ignoresSafeArea(.container,edges:.bottom)
     }
+    private func episodeActive(_ show: RadioShow, _ ep: ShowEpisode) -> Bool {
+        r.selected?.name == show.name && r.episode?.id == ep.id
+    }
+    private func toggleEpisode(_ show: RadioShow, _ ep: ShowEpisode) {
+        if episodeActive(show,ep) { if r.playing { r.pause() } else { r.resume() } }
+        else { r.playEpisode(show,ep) }
+    }
+    private func episodeButton(_ show: RadioShow, _ ep: ShowEpisode, featured: Bool = false) -> some View {
+        let active = episodeActive(show,ep)
+        let remaining = max(0,ep.duration - (active ? r.episodePosition : 0))
+        return Button { toggleEpisode(show,ep) } label: {
+            HStack(spacing:8) {
+                if active && r.episodeLoading { ProgressView().controlSize(.mini) }
+                else if active && r.playing { Image(systemName:"waveform").symbolEffect(.variableColor.iterative,options:.repeating) }
+                else { Image(systemName:"play.fill") }
+                if active {
+                    ProgressView(value:min(1,r.episodePosition / max(1,ep.duration))).frame(width:featured ? 84 : 44)
+                }
+                Text(featured && !active ? "Play Episode" : "\(Int(ceil(remaining/60)))m")
+                    .monospacedDigit()
+            }.font(.subheadline.weight(.semibold))
+            .padding(.horizontal,featured ? 26 : 14).padding(.vertical,featured ? 14 : 8)
+            .foregroundStyle(featured ? background : coral)
+            .background(featured ? Color.primary : tile,in:Capsule())
+        }.buttonStyle(.plain)
+    }
     private func showDetail(_ show: RadioShow) -> some View {
         ScrollView {
             VStack(alignment:.leading,spacing:18) {
@@ -479,16 +507,14 @@ struct ContentView: View {
                 VStack(spacing:14) {
                     artwork(r.showLogos[show.name],size:240).clipShape(RoundedRectangle(cornerRadius:18))
                     Text(show.name).font(.title.bold()).multilineTextAlignment(.center)
-                    if let first = show.episodes.last {
-                        Button { r.playEpisode(show,first) } label: { Label("Play Episode",systemImage:"play.fill").font(.headline).padding(.horizontal,26).padding(.vertical,14).background(Color.primary,in:Capsule()).foregroundStyle(background) }.buttonStyle(.plain)
-                    }
+                    if let first = (r.selected?.name == show.name ? r.episode : nil) ?? show.episodes.last { episodeButton(show,first,featured:true) }
                     Text("\(show.episodes.count) episodes").foregroundStyle(.secondary)
                 }.frame(maxWidth:.infinity).padding(.vertical,18).background(tile,in:RoundedRectangle(cornerRadius:24))
                 Text("Episodes").font(.title2.bold())
                 ForEach(reverseEpisodes ? Array(show.episodes.reversed()) : show.episodes) { ep in
                     VStack(alignment:.leading,spacing:10) {
                         Text(ep.title).font(.headline)
-                        Button { r.playEpisode(show,ep) } label: { Label(time(ep.duration),systemImage:"play.fill").font(.subheadline.weight(.semibold)).foregroundStyle(coral).padding(.horizontal,14).padding(.vertical,8).background(tile,in:Capsule()) }.buttonStyle(.plain)
+                        episodeButton(show,ep)
                         Divider()
                     }
                 }
@@ -501,7 +527,7 @@ struct ContentView: View {
                 HStack(spacing:12) {
                     artwork(currentArtwork,size:40).clipShape(RoundedRectangle(cornerRadius:7))
                     VStack(alignment:.leading,spacing:3) {
-                        Text(r.now?.isMusic == true ? (r.now?.displayTitle ?? r.selected?.name ?? "Choose a station") : (r.selected?.name ?? "Choose a station")).font(.headline.weight(.semibold)).lineLimit(1)
+                        Text(r.episode != nil && r.episodeLoading ? "Loading…" : (r.now?.isMusic == true ? (r.now?.displayTitle ?? r.selected?.name ?? "Choose a station") : (r.selected?.name ?? "Choose a station"))).font(.headline.weight(.semibold)).lineLimit(1)
                         Text(r.now?.isMusic == true ? (r.now?.displayArtist ?? r.selected?.name ?? "Live radio") : (r.now?.displayTitle ?? "Live radio")).font(.subheadline).foregroundStyle(Color.primary).lineLimit(1)
                     }
                     Spacer(minLength:0)
