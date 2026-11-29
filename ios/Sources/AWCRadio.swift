@@ -263,7 +263,25 @@ struct ContentView: View {
     @State private var morph: CGFloat = 1
     @State private var dragStart: CGFloat? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var miniFrame: CGRect = .zero
+    @State private var miniArtFrame: CGRect = .zero
+    @State private var transitionVisible = false
+    @State private var transitionID = UUID()
     private func settle(_ open: Bool) {
+        let token = UUID()
+        transitionID = token
+        transitionVisible = true
+        if !open {
+            withAnimation(reduceMotion ? .easeInOut(duration:0.18) : .spring(response:0.42,dampingFraction:0.86), completionCriteria:.logicallyComplete) {
+                expanded = false
+                morph = 1
+            } completion: {
+                guard transitionID == token else { return }
+                var tx = Transaction(animation:nil); tx.disablesAnimations = true
+                withTransaction(tx) { transitionVisible = false; collapse = 1 }
+            }
+            return
+        }
         withAnimation(reduceMotion ? .easeInOut(duration:0.18) : .spring(response:0.42,dampingFraction:0.86)) {
             expanded = open
             collapse = open ? 0 : 1
@@ -433,6 +451,7 @@ struct ContentView: View {
             Button { if r.selected != nil { settle(true) } } label: {
                 HStack(spacing:12) {
                     artwork(currentArtwork,size:40).clipShape(RoundedRectangle(cornerRadius:7))
+                        .onGeometryChange(for:CGRect.self) { $0.frame(in:.named("playerRoot")) } action: { miniArtFrame = $0 }
                     VStack(alignment:.leading,spacing:3) {
                         Text(r.now?.isMusic == true ? (r.now?.displayTitle ?? r.selected?.name ?? "Choose a station") : (r.selected?.name ?? "Choose a station")).font(.headline.weight(.semibold)).lineLimit(1)
                         Text(r.now?.isMusic == true ? (r.now?.displayArtist ?? r.selected?.name ?? "Live radio") : (r.now?.displayTitle ?? "Live radio")).font(.subheadline).foregroundStyle(Color.primary).lineLimit(1)
@@ -444,6 +463,7 @@ struct ContentView: View {
                 Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:44,height:44)
             }.buttonStyle(.plain)
         }.padding(.horizontal,16).padding(.vertical,4)
+            .onGeometryChange(for:CGRect.self) { $0.frame(in:.named("playerRoot")) } action: { miniFrame = $0 }
     }
     @ViewBuilder private var mainNavigation: some View {
         if #available(iOS 26.0, *) {
@@ -469,25 +489,26 @@ struct ContentView: View {
         ZStack {
             background.ignoresSafeArea()
             mainNavigation
-                .scaleEffect(0.94 + 0.06 * min(1,collapse))
-                .brightness(-0.18 * Double(1-min(1,collapse)))
+                .scaleEffect(0.94 + 0.06 * max(min(1,collapse),morph))
+                .brightness(-0.18 * Double(1-max(min(1,collapse),morph)))
                 .allowsHitTesting(!expanded)
             let p = max(0,collapse)
             let w = root.size.width
             let h = root.size.height
-            let miniHeight: CGFloat = 48
-            let miniY = h - 72 - miniHeight/2
+            let miniHeight: CGFloat = miniFrame.height > 0 ? miniFrame.height : 48
+            let miniY = miniFrame.height > 0 ? miniFrame.midY : h - 72 - miniHeight/2
+            let miniX = miniFrame.width > 0 ? miniFrame.midX : w/2
             let q = min(1,max(0,morph))
             let fullHeight = h + root.safeAreaInsets.top + root.safeAreaInsets.bottom
-            let fullY = (h + root.safeAreaInsets.bottom - root.safeAreaInsets.top)/2 + p*(h-72)*(1-q)
-            let morphWidth = mix(w,w-40,q)
+            let fullY = (h + root.safeAreaInsets.bottom - root.safeAreaInsets.top)/2 + p*(h-72)
+            let morphWidth = mix(w,miniFrame.width > 0 ? miniFrame.width : w-40,q)
             let morphHeight = mix(fullHeight,miniHeight,q)
             let morphY = mix(fullY,miniY,q)
             artworkGradient
                 .frame(width:morphWidth,height:morphHeight)
                 .clipShape(RoundedRectangle(cornerRadius:mix(42,miniHeight/2,q),style:.continuous))
-                .position(x:w/2,y:morphY)
-                .opacity(q >= 0.999 ? 0 : 1)
+                .position(x:mix(w/2,miniX,q),y:morphY)
+                .opacity(transitionVisible ? 1 : 0)
                 .allowsHitTesting(false)
                 .zIndex(3)
             expandedPlayer(width:w,height:h,topInset:root.safeAreaInsets.top)
@@ -503,11 +524,11 @@ struct ContentView: View {
             let draggedArtY = artTop + artSize/2 + p*(h-72)*(1-q)
             artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,40,artProgress))
                 .clipShape(RoundedRectangle(cornerRadius:mix(24,7,artProgress)))
-                .position(x:mix(w/2,56,artProgress),y:mix(draggedArtY,miniY,artProgress))
-                .opacity(q >= 0.999 ? 0 : 1)
+                .position(x:mix(w/2,miniArtFrame.width > 0 ? miniArtFrame.midX : 56,artProgress),y:mix(draggedArtY,miniArtFrame.height > 0 ? miniArtFrame.midY : miniY,artProgress))
+                .opacity(transitionVisible ? 1 : 0)
                 .allowsHitTesting(false)
                 .zIndex(4)
-        }
+        }.coordinateSpace(name:"playerRoot")
         }
         .preferredColorScheme(chosenScheme).tint(coral)
         .onAppear { updateArtworkTint(currentArtwork) }
