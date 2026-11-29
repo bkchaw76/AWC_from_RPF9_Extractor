@@ -1,7 +1,7 @@
-name: AWC Radio iOS Apple Music
+name: AWC Radio iOS LNPopupUI
 on:
   push:
-    branches: [feature/ios-apple-music]
+    branches: [feature/ios-lnpopup]
     paths: ['ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 permissions:
@@ -44,5 +44,5 @@ jobs:
           shasum -a 256 AWC-Radio-iOS.ipa > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: AWC-Radio-iOS-AppleMusic
+          name: AWC-Radio-iOS-LNPopupUI
           path: dist/
