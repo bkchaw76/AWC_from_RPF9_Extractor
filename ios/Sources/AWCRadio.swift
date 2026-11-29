@@ -581,14 +581,14 @@ struct ContentView: View {
     private var nativeMiniPlayer: some View {
         HStack(spacing:12) {
             Button { if r.selected != nil { settle(true) } } label: {
-                playerSource(HStack(spacing:12) {
+                HStack(spacing:12) {
                     artwork(currentArtwork,size:40).clipShape(RoundedRectangle(cornerRadius:7))
                     VStack(alignment:.leading,spacing:3) {
                         Text(r.episode != nil && r.episodeLoading ? "Loading…" : (r.now?.isMusic == true ? (r.now?.displayTitle ?? r.selected?.name ?? "Choose a station") : (r.selected?.name ?? "Choose a station"))).font(.headline.weight(.semibold)).lineLimit(1)
                         Text(r.now?.isMusic == true ? (r.now?.displayArtist ?? r.selected?.name ?? "Live radio") : (r.now?.displayTitle ?? "Live radio")).font(.subheadline).foregroundStyle(Color.primary).lineLimit(1)
                     }
                     Spacer(minLength:0)
-                }.contentShape(Rectangle()))
+                }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             Button { if r.playing { r.pause() } else { r.resume() } } label: {
                 Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:44,height:44)
@@ -605,11 +605,11 @@ struct ContentView: View {
                 }
             }
             .tabBarMinimizeBehavior(.never)
-            .tabViewBottomAccessory { nativeMiniPlayer }
+            .tabViewBottomAccessory { playerSource(nativeMiniPlayer) }
         } else {
             VStack(spacing:8) {
                 mainContent(mainTab)
-                nativeMiniPlayer.modifier(MiniPlayerGlass()).padding(.horizontal,18)
+                playerSource(nativeMiniPlayer.modifier(MiniPlayerGlass())).padding(.horizontal,18)
                 legacyBottomNavigation
             }
         }
