@@ -2,11 +2,18 @@ name: AWCRadio
 options:
   deploymentTarget:
     iOS: "17.0"
+packages:
+  LNPopupUI:
+    url: https://github.com/LeoNatan/LNPopupUI.git
+    exactVersion: 4.0.5
 targets:
   AWCRadio:
     type: application
     platform: iOS
     sources: [Sources]
+    dependencies:
+      - package: LNPopupUI
+        product: LNPopupUI-Static
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.awcradio.ios
