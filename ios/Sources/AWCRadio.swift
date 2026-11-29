@@ -484,7 +484,10 @@ struct ContentView: View {
                 Text(r.status == "Ready" ? "\(r.stations.count) stations ready" : r.status).font(.subheadline).foregroundStyle(.secondary)
                 if section == "Search" { TextField("Find a station",text:$search).padding(12).modifier(RadioGlass(radius:12,tint:.clear)) }
                 if section == "Shows" {
-                    if let show = selectedShow { showDetail(show) } else { showGrid }
+                    if let show = selectedShow { showDetail(show) } else {
+                        Text("Talk Shows").font(.title2.bold()).foregroundStyle(.primary)
+                        showGrid
+                    }
                 } else {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
                         ForEach(r.stations.filter{ (section != "Favorites" || r.favorites.contains($0.name)) && (section != "Search" || search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
