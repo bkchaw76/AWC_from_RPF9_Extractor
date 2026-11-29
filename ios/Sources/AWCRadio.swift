@@ -273,7 +273,7 @@ struct ContentView: View {
         transitionVisible = true
         if !open {
             if #available(iOS 17.0, *) {
-            withAnimation(reduceMotion ? .easeInOut(duration:0.18) : .spring(response:0.42,dampingFraction:0.86), completionCriteria:.logicallyComplete) {
+            withAnimation(reduceMotion ? .easeInOut(duration:0.18) : .spring(response:0.42,dampingFraction:0.86), completionCriteria:.removed) {
                 expanded = false
                 morph = 1
             } completion: {
@@ -483,7 +483,7 @@ struct ContentView: View {
                 }
             }
             .tabBarMinimizeBehavior(.never)
-            .tabViewBottomAccessory { nativeMiniPlayer.opacity(Double(max(min(1,collapse),morph))) }
+            .tabViewBottomAccessory { nativeMiniPlayer.opacity(transitionVisible ? 0 : 1) }
         } else {
             VStack(spacing:8) {
                 mainContent(mainTab)
@@ -521,15 +521,31 @@ struct ContentView: View {
                 .zIndex(3)
             expandedPlayer(width:w,height:h,topInset:root.safeAreaInsets.top)
                 .frame(width:w,height:h)
-                .opacity(Double(1-morph))
-                .offset(y:p*(h-72))
+                .scaleEffect(mix(1,0.82,q),anchor:.center)
+                .opacity(Double(max(0,1-q*1.6)))
+                .position(x:mix(w/2,miniX,q),y:mix(h/2+p*(h-72),miniY,q))
                 .allowsHitTesting(expanded)
                 .accessibilityHidden(!expanded)
                 .zIndex(3)
+            HStack(spacing:12) {
+                Color.clear.frame(width:40,height:40)
+                VStack(alignment:.leading,spacing:3) {
+                    Text(r.now?.isMusic == true ? (r.now?.displayTitle ?? r.selected?.name ?? "") : (r.selected?.name ?? "")).font(.headline.weight(.semibold)).lineLimit(1)
+                    Text(r.now?.isMusic == true ? (r.now?.displayArtist ?? r.selected?.name ?? "") : (r.now?.displayTitle ?? "Live radio")).font(.subheadline).lineLimit(1)
+                }
+                Spacer(minLength:0)
+                Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:44,height:44)
+            }
+            .padding(.horizontal,16)
+            .frame(width:max(1,morphWidth),height:miniHeight)
+            .position(x:mix(w/2,miniX,q),y:morphY)
+            .opacity(transitionVisible ? Double(max(0,(q-0.45)/0.55)) : 0)
+            .allowsHitTesting(false)
+            .zIndex(4)
             let artSize = min(w-48,max(80,min(h*0.34,h-440)))
             let artTop: CGFloat = 68 + 2 * (h < 750 ? 8 : 14) + max(12,76-root.safeAreaInsets.top)
             let artProgress = min(1,max(0,morph))
-            let draggedArtY = artTop + artSize/2 + p*(h-72)*(1-q)
+            let draggedArtY = artTop + artSize/2 + p*(h-72)
             artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,40,artProgress))
                 .clipShape(RoundedRectangle(cornerRadius:mix(24,7,artProgress)))
                 .position(x:mix(w/2,miniArtFrame.width > 0 ? miniArtFrame.midX : 56,artProgress),y:mix(draggedArtY,miniArtFrame.height > 0 ? miniArtFrame.midY : miniY,artProgress))
