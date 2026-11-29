@@ -394,7 +394,7 @@ struct ContentView: View {
                     Capsule().fill(Color.primary.opacity(0.42)).frame(width:36,height:4).padding(.top,4).accessibilityHidden(true)
                     VStack(spacing: geo.size.height < 750 ? 8 : 14) {
                         HStack {
-                            Button {settle(false)} label:{Image(systemName:"chevron.down").font(.system(size:22,weight:.medium)).frame(width:48,height:48)}
+                            Color.clear.frame(width:48,height:48).accessibilityHidden(true)
                             Spacer()
                             Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor);Text(r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(dark ? Color(red:0.91,green:0.68,blue:0.38) : Color(red:0.55,green:0.32,blue:0.09))}}.buttonStyle(.plain)
                             Spacer()
