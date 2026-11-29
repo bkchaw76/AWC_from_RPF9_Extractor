@@ -366,14 +366,15 @@ struct ContentView: View {
                 .opacity(Double(1 - max(0,(p-0.85)/0.15)))
                 .allowsHitTesting(false)
                 .zIndex(3)
-            expandedPlayer
+            expandedPlayer(width:w,height:h,topInset:root.safeAreaInsets.top)
+                .frame(width:w,height:h)
                 .opacity(Double(1 - max(0,(p-0.85)/0.15)))
                 .offset(y:p*(h-miniHeight))
                 .allowsHitTesting(expanded)
                 .accessibilityHidden(!expanded)
                 .zIndex(3)
             let artSize = min(w-48,max(80,min(h*0.34,h-440)))
-            let artTop: CGFloat = (h < 750 ? 80 : 92) + max(12,76-root.safeAreaInsets.top)
+            let artTop: CGFloat = 68 + 2 * (h < 750 ? 8 : 14) + max(12,76-root.safeAreaInsets.top)
             let artProgress = min(1,max(0,(p-0.85)/0.15))
             let draggedArtY = artTop + artSize/2 + p*(h-miniHeight)
             artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,52,artProgress))
@@ -393,13 +394,14 @@ struct ContentView: View {
         .confirmationDialog("Sleep timer",isPresented:$sleepMenu){ForEach([0,15,30,60,90],id:\.self){minutes in Button(minutes==0 ? "Off":"\(minutes) minutes"){sleepTask?.cancel();sleepLabel=minutes==0 ? "Sleep timer":"Sleep in \(minutes) min";if minutes>0 {sleepTask=Task {try? await Task.sleep(nanoseconds:UInt64(minutes)*60_000_000_000);if !Task.isCancelled {r.pause();sleepLabel="Sleep timer"}}}}}}
     }
     private func time(_ seconds:Double)->String { let n=Int(max(0,min(seconds,864000)));return String(format:"%d:%02d",n/60,n%60) }
-    private var expandedPlayer: some View {
-        GeometryReader { geo in
+    private func expandedPlayer(width:CGFloat,height:CGFloat,topInset:CGFloat) -> some View {
+        let spacing: CGFloat = height < 750 ? 8 : 14
+        return ZStack {
             ZStack {
                 Color.clear
-                VStack(spacing: geo.size.height < 750 ? 8 : 14) {
-                    Capsule().fill(Color.primary.opacity(0.42)).frame(width:36,height:4).padding(.top,max(12, 76 - geo.safeAreaInsets.top)).accessibilityHidden(true)
-                    VStack(spacing: geo.size.height < 750 ? 8 : 14) {
+                VStack(spacing: spacing) {
+                    Capsule().fill(Color.primary.opacity(0.42)).frame(width:36,height:4).padding(.top,max(12, 76 - topInset)).accessibilityHidden(true)
+                    VStack(spacing: height < 750 ? 8 : 14) {
                         HStack {
                             Color.clear.frame(width:48,height:48).accessibilityHidden(true)
                             Spacer()
@@ -407,7 +409,7 @@ struct ContentView: View {
                             Spacer()
                             Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(dark ? Color(red:1,green:0.81,blue:0.41) : Color(red:0.65,green:0.39,blue:0.06)).frame(width:48,height:48)}
                         }.buttonStyle(.plain)
-                        Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(geo.size.width-48,max(80, min(geo.size.height*0.34, geo.size.height-440)))).clipShape(RoundedRectangle(cornerRadius:24)).opacity(0)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
+                        Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(width-48,max(80, min(height*0.34, height-440)))).clipShape(RoundedRectangle(cornerRadius:24)).opacity(0)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7)
                         VStack(spacing: 3) {
                             Text(r.now?.displayTitle ?? "").font(.system(size:26,weight:.bold)).bold().multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
@@ -426,9 +428,9 @@ struct ContentView: View {
                         Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");Text(sleepLabel)}.frame(maxWidth:.infinity).padding(10).contentShape(Rectangle()).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
                         Text("Next up: "+([r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — ").isEmpty ? "Not available" : [r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — "))).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                         RoutePicker().frame(width:36,height:36)
-                    }.padding(.horizontal,24).padding(.vertical,8).frame(maxWidth:440).frame(maxWidth:.infinity)
+                    }.padding(.horizontal,24).padding(.vertical,8).frame(maxWidth:440).frame(maxWidth:.infinity).fixedSize(horizontal:false,vertical:true)
                     Spacer(minLength:0)
-                }.frame(maxWidth:.infinity,maxHeight:.infinity)
+                }.frame(width:width,height:height,alignment:.top)
             }
             .clipShape(RoundedRectangle(cornerRadius: mix(42,38,collapse), style:.continuous))
             .contentShape(Rectangle())
@@ -440,13 +442,13 @@ struct ContentView: View {
                         var transaction = Transaction(animation:nil)
                         transaction.disablesAnimations = true
                         withTransaction(transaction) {
-                            collapse = min(1,max(0,(dragStart ?? 0) + value.translation.height / max(1,geo.size.height-72)))
+                            collapse = min(1,max(0,(dragStart ?? 0) + value.translation.height / max(1,height-72)))
                         }
                     }
                     .onEnded { value in
                         guard dragStart != nil else { return }
                         dragStart = nil
-                        settle(!(collapse > 0.23 || value.predictedEndTranslation.height > geo.size.height * 0.42))
+                        settle(!(collapse > 0.23 || value.predictedEndTranslation.height > height * 0.42))
                     }
             )
         }
