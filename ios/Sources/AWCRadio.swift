@@ -475,29 +475,35 @@ struct ContentView: View {
             let p = max(0,collapse)
             let w = root.size.width
             let h = root.size.height
-            let miniHeight: CGFloat = 72
-            let miniY = h - 92 - miniHeight/2
+            let miniHeight: CGFloat = 48
+            let miniY = h - 72 - miniHeight/2
+            let q = min(1,max(0,morph))
+            let fullHeight = h + root.safeAreaInsets.top + root.safeAreaInsets.bottom
+            let fullY = (h + root.safeAreaInsets.bottom - root.safeAreaInsets.top)/2 + p*(h-72)
+            let morphWidth = mix(w,w-40,q)
+            let morphHeight = mix(fullHeight,miniHeight,q)
+            let morphY = mix(fullY,miniY,q)
             artworkGradient
-                .frame(width:w,height:h + root.safeAreaInsets.top + root.safeAreaInsets.bottom)
-                .clipShape(RoundedRectangle(cornerRadius:mix(42,38,p),style:.continuous))
-                .position(x:w/2,y:(h + root.safeAreaInsets.bottom - root.safeAreaInsets.top)/2 + p*(h-miniHeight))
-                .opacity(Double(1-morph))
+                .frame(width:morphWidth,height:morphHeight)
+                .clipShape(RoundedRectangle(cornerRadius:mix(42,miniHeight/2,q),style:.continuous))
+                .position(x:w/2,y:morphY)
+                .opacity(Double(min(1,(1-q)*4)))
                 .allowsHitTesting(false)
                 .zIndex(3)
             expandedPlayer(width:w,height:h,topInset:root.safeAreaInsets.top)
                 .frame(width:w,height:h)
                 .opacity(Double(1-morph))
-                .offset(y:p*(h-miniHeight))
+                .offset(y:p*(h-72))
                 .allowsHitTesting(expanded)
                 .accessibilityHidden(!expanded)
                 .zIndex(3)
             let artSize = min(w-48,max(80,min(h*0.34,h-440)))
             let artTop: CGFloat = 68 + 2 * (h < 750 ? 8 : 14) + max(12,76-root.safeAreaInsets.top)
             let artProgress = min(1,max(0,morph))
-            let draggedArtY = artTop + artSize/2 + p*(h-miniHeight)
-            artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,52,artProgress))
-                .clipShape(RoundedRectangle(cornerRadius:mix(24,12,artProgress)))
-                .position(x:mix(w/2,60,artProgress),y:mix(draggedArtY,miniY,artProgress))
+            let draggedArtY = artTop + artSize/2 + p*(h-72)
+            artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,40,artProgress))
+                .clipShape(RoundedRectangle(cornerRadius:mix(24,7,artProgress)))
+                .position(x:mix(w/2,56,artProgress),y:mix(draggedArtY,miniY,artProgress))
                 .opacity(Double(1-morph))
                 .allowsHitTesting(false)
                 .zIndex(4)
