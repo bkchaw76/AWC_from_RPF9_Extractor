@@ -476,7 +476,7 @@ def place_pieces(places, items):
     return sorted(pieces, key=_order)
 
 
-def _copy(path, piece, out, ffmpeg, cancel, tags):
+def _copy(path, piece, out, ffmpeg, cancel, tags, bitrate=BITRATE):
     """A recording of a place as it is in the archive; tags are added when FFmpeg is there."""
     item, index = piece["copy"]
     folder = os.path.dirname(os.path.abspath(out))
@@ -488,7 +488,10 @@ def _copy(path, piece, out, ffmpeg, cancel, tags):
         core.AwcRef(dict(item, path=path)).extract({index: plain}, cancel=cancel)
         done = plain
         extra = [x for k, v in (tags or {}).items() if v for x in ("-metadata", "%s=%s" % (k, v))]
-        if extra and ffmpeg:
+        if out.endswith(".m4a"):
+            done = os.path.join(work, "out.m4a")
+            _run([ffmpeg, "-v", "error", "-y", "-i", plain, "-c:a", "aac", "-b:a", bitrate, "-movflags", "+faststart"] + extra + [done], cancel)
+        elif extra and ffmpeg:
             done = os.path.join(work, "out.opus")
             _run([ffmpeg, "-v", "error", "-y", "-i", plain, "-c", "copy"] + extra + ["-f", "ogg", done], cancel)
         os.replace(done, out)
@@ -635,7 +638,7 @@ def render(path, piece, out, ffmpeg=None, cancel=None, tags=None, bitrate=BITRAT
     so it can be shorter than piece["sec"])."""
     ffmpeg = ffmpeg or find_ffmpeg()
     if piece.get("copy"):
-        return _copy(path, piece, out, ffmpeg, cancel, tags)
+        return _copy(path, piece, out, ffmpeg, cancel, tags, bitrate)
     if not ffmpeg:
         raise ScoreError("FFmpeg is needed to mix the score (see the FFmpeg note of the program)")
     folder = os.path.dirname(os.path.abspath(out))
@@ -709,12 +712,13 @@ def render(path, piece, out, ffmpeg=None, cancel=None, tags=None, bitrate=BITRAT
         chain = "volume=-3dB,alimiter=limit=0.8:level=disabled"      # headroom: the encoder overshoots a little
         if len(lanes) > 1:
             chain = "".join("[%d:a]" % i for i in range(len(lanes))) + "amix=inputs=%d:normalize=0:duration=longest," % len(lanes) + chain
-        mix += ["-filter_complex", chain, "-t", "%.4f" % seconds, "-c:a", "libopus", "-b:a", bitrate, "-ar", str(RATE)]
+        mix += ["-filter_complex", chain, "-t", "%.4f" % seconds, "-c:a", "aac" if out.endswith(".m4a") else "libopus", "-b:a", bitrate, "-ar", str(RATE)]
         for k, v in (tags or {}).items():
             if v:
                 mix += ["-metadata", "%s=%s" % (k, v)]
-        done = os.path.join(work, "out.opus")
-        _run(mix + ["-f", "ogg", done], cancel)
+        aac = out.endswith(".m4a")
+        done = os.path.join(work, "out.m4a" if aac else "out.opus")
+        _run(mix + (["-movflags", "+faststart", done] if aac else ["-f", "ogg", done]), cancel)
         os.replace(done, out)
         return seconds
     finally:
