@@ -267,6 +267,11 @@ struct ContentView: View {
     @State private var miniArtFrame: CGRect = .zero
     @State private var transitionVisible = false
     @State private var transitionID = UUID()
+    private func transitionMetadataOpacity(_ progress: CGFloat) -> Double {
+        let fadeIn: CGFloat = max(0, (progress - 0.45) / 0.55)
+        let fadeOut: CGFloat = min(1, max(0, (1 - progress) * 8))
+        return Double(fadeIn * fadeOut)
+    }
     private func settle(_ open: Bool) {
         let token = UUID()
         transitionID = token
@@ -554,7 +559,7 @@ struct ContentView: View {
             .padding(.horizontal,16)
             .frame(width:max(1,morphWidth),height:miniHeight)
             .position(x:mix(w/2,miniX,q),y:morphY)
-            .opacity(transitionVisible ? Double(max(0,(q-0.45)/0.55) * min(1,(1-q)*8)) : 0)
+            .opacity(transitionVisible ? transitionMetadataOpacity(q) : 0)
             .allowsHitTesting(false)
             .zIndex(4)
             let artSize = min(w-48,max(80,min(h*0.34,h-440)))
