@@ -272,6 +272,7 @@ struct ContentView: View {
         transitionID = token
         transitionVisible = true
         if !open {
+            if #available(iOS 17.0, *) {
             withAnimation(reduceMotion ? .easeInOut(duration:0.18) : .spring(response:0.42,dampingFraction:0.86), completionCriteria:.logicallyComplete) {
                 expanded = false
                 morph = 1
@@ -279,6 +280,13 @@ struct ContentView: View {
                 guard transitionID == token else { return }
                 var tx = Transaction(animation:nil); tx.disablesAnimations = true
                 withTransaction(tx) { transitionVisible = false; collapse = 1 }
+            }
+            } else {
+                withAnimation(.easeInOut(duration:0.42)) { expanded = false; morph = 1 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
+                    guard transitionID == token else { return }
+                    transitionVisible = false; collapse = 1
+                }
             }
             return
         }
