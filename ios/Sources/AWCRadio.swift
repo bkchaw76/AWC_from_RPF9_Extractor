@@ -332,27 +332,62 @@ struct ContentView: View {
     @State private var settings = false
     @State private var mainTab = "Radio"
     @State private var expanded = false
-    @Namespace private var playerTransition
-    private func settle(_ open: Bool) { expanded = open }
-    @ViewBuilder private func playerSource<V: View>(_ view: V) -> some View {
-        if #available(iOS 18.0, *) {
-            view.matchedTransitionSource(id: "radioPlayer", in: playerTransition)
-        } else { view }
-    }
-    @ViewBuilder private var playerCover: some View {
-        if #available(iOS 18.0, *) {
-            playerScreen.navigationTransition(.zoom(sourceID: "radioPlayer", in: playerTransition))
-        } else { playerScreen }
-    }
-    private var playerScreen: some View {
-        GeometryReader { geo in
-            expandedPlayer(width: geo.size.width, height: geo.size.height, topInset: geo.safeAreaInsets.top)
-                .background { artworkGradient.ignoresSafeArea() }
+    @State private var playerProgress: CGFloat = 0
+    @State private var miniFrame: CGRect = .zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private func settle(_ open: Bool) {
+        expanded = open
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.88)) {
+            playerProgress = open ? 1 : 0
         }
-        .preferredColorScheme(chosenScheme)
-        .tint(coral)
-        .alert("Stream health",isPresented:$diagnostics){Button("OK",role:.cancel){}} message:{Text(r.streamDiagnostics)}
-        .confirmationDialog("Sleep timer",isPresented:$sleepMenu){ sleepOptions }
+    }
+    private func playerSource<V: View>(_ view: V) -> some View {
+        view.background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { miniFrame = proxy.frame(in: .named("playerRoot")) }
+                    .onChange(of: proxy.frame(in: .named("playerRoot"))) { _, frame in
+                        if !expanded { miniFrame = frame }
+                    }
+            }
+        }
+        .opacity(1 - playerProgress)
+        .allowsHitTesting(!expanded)
+    }
+    private func playerOverlay(_ geo: GeometryProxy) -> some View {
+        let p = min(1, max(0, playerProgress))
+        let w = geo.size.width
+        let h = geo.size.height
+        let source = miniFrame.isEmpty ? CGRect(x: 18, y: h - 130, width: w - 36, height: 56) : miniFrame
+        let width = source.width + (w - source.width) * p
+        let height = source.height + (h - source.height) * p
+        let x = source.midX + (w / 2 - source.midX) * p
+        let y = source.midY + (h / 2 - source.midY) * p
+        return ZStack {
+            artworkGradient
+            expandedPlayer(width: w, height: h - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom, topInset: geo.safeAreaInsets.top)
+                .padding(.top, geo.safeAreaInsets.top)
+                .frame(width: w, height: h, alignment: .top)
+                .opacity(p * p)
+            nativeMiniPlayer
+                .frame(width: source.width, height: source.height)
+                .opacity(1 - p)
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 28 * (1 - p) + 12 * sin(p * .pi), style: .continuous))
+        .position(x: x, y: y)
+        .opacity(p == 0 ? 0 : 1)
+        .allowsHitTesting(expanded)
+        .accessibilityHidden(!expanded)
+        .simultaneousGesture(DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged { value in
+                guard expanded, abs(value.translation.height) > abs(value.translation.width) else { return }
+                playerProgress = max(0.02, 1 - max(0, value.translation.height) / max(1, source.midY))
+            }
+            .onEnded { value in
+                guard expanded else { return }
+                settle(!(value.translation.height > 110 || value.predictedEndTranslation.height > 240))
+            })
     }
     @ViewBuilder private var sleepOptions: some View {
         ForEach([0,15,30,60,90],id:\.self){minutes in Button(minutes==0 ? "Off":"\(minutes) minutes"){sleepTask?.cancel();sleepDeadline=nil;if minutes>0 {sleepDeadline=Date().addingTimeInterval(Double(minutes)*60);sleepTask=Task {try? await Task.sleep(nanoseconds:UInt64(minutes)*60_000_000_000);if !Task.isCancelled {r.pause();sleepDeadline=nil}}}}}
@@ -615,8 +650,19 @@ struct ContentView: View {
         }
     }
     var body: some View {
-        mainNavigation
-        .fullScreenCover(isPresented: $expanded) { playerCover }
+        GeometryReader { geo in
+            ZStack {
+                mainNavigation
+                    .scaleEffect(1 - 0.055 * playerProgress, anchor: .top)
+                    .brightness(-0.16 * playerProgress)
+                    .allowsHitTesting(!expanded)
+                    .accessibilityHidden(expanded)
+                playerOverlay(geo)
+            }
+            .coordinateSpace(name: "playerRoot")
+        }
+        .alert("Stream health",isPresented:$diagnostics){Button("OK",role:.cancel){}} message:{Text(r.streamDiagnostics)}
+        .confirmationDialog("Sleep timer",isPresented:$sleepMenu){ sleepOptions }
         .preferredColorScheme(chosenScheme).tint(coral)
         .onAppear { updateArtworkTint(currentArtwork) }
         .onChange(of:currentArtwork) { image in updateArtworkTint(image) }
