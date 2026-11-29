@@ -188,7 +188,9 @@ struct Now: Codable {
         for root in [local,remote] {
             guard let u = url(root,"/api/stations") else { continue }
             if let d = try? await data(u), let list = try? JSONDecoder().decode([Station].self,from:d), !list.isEmpty {
-                base = root; stations = list; status = "Ready"; logos = [:]; Task { for station in list { guard self.base == root else { return }; if let u = self.url(root,"/api/logo/"+(station.name.addingPercentEncoding(withAllowedCharacters:.alphanumerics) ?? "")), let d = try? await self.data(u), let image = UIImage(data:d), self.base == root { self.logos[station.name] = image } } }; return
+                base = root; stations = list; status = "Ready"; logos = [:];
+                if selected == nil, let last = UserDefaults.standard.string(forKey:"lastRadioStation") { selected = list.first(where: { $0.name == last }) }
+                Task { for station in list { guard self.base == root else { return }; if let u = self.url(root,"/api/logo/"+(station.name.addingPercentEncoding(withAllowedCharacters:.alphanumerics) ?? "")), let d = try? await self.data(u), let image = UIImage(data:d), self.base == root { self.logos[station.name] = image } } }; return
             }
         }
         status = "Server unavailable"
@@ -204,6 +206,7 @@ struct Now: Codable {
         recovery?.cancel(); recovery = nil
         watchdog?.cancel()
         revision += 1; episode = nil; selected = s; now = nil; art = nil; artURL = nil
+        UserDefaults.standard.set(s.name, forKey:"lastRadioStation")
         poll?.cancel(); player?.pause()
         do { try AVAudioSession.sharedInstance().setCategory(.playback,mode:.default); try AVAudioSession.sharedInstance().setActive(true) } catch { status = error.localizedDescription }
         let asset = AVURLAsset(url:u,options:["AVURLAssetHTTPHeaderFieldsKey":headers(u)])
@@ -581,7 +584,7 @@ struct ContentView: View {
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             Button { if r.playing { r.pause() } else { r.resume() } } label: {
-                Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:44,height:44)
+                Image(systemName:r.playing ? "pause.fill":"play.fill").foregroundStyle(.white).font(.title2).frame(width:44,height:44)
             }.buttonStyle(.plain)
         }.padding(.horizontal,16).padding(.vertical,4)
     }
@@ -621,7 +624,7 @@ struct ContentView: View {
             .popupBarButtons {
                 ToolbarItemGroup(placement: .popupBar) {
                     Button { if r.playing { r.pause() } else { r.resume() } } label: {
-                        Image(systemName: r.playing ? "pause.fill" : "play.fill")
+                        Image(systemName: r.playing ? "pause.fill" : "play.fill").foregroundStyle(.white).tint(.white)
                     }
                 }
             }
