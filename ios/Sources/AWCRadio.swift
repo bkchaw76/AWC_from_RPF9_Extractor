@@ -299,6 +299,7 @@ struct ContentView: View {
             ZStack {
                 LinearGradient(colors:[Color(red:0.4,green:0.188,blue:0.278),Color(red:0.094,green:0.075,blue:0.129)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
                 VStack(spacing: geo.size.height < 750 ? 8 : 14) {
+                    Capsule().fill(Color.white.opacity(0.42)).frame(width:36,height:4).padding(.top,4).accessibilityHidden(true)
                     VStack(spacing: geo.size.height < 750 ? 8 : 14) {
                         HStack {
                             Button {expanded=false} label:{Image(systemName:"chevron.down").font(.system(size:22,weight:.medium)).frame(width:48,height:48)}
@@ -330,22 +331,24 @@ struct ContentView: View {
                     Spacer(minLength:0)
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }
+            .clipShape(RoundedRectangle(cornerRadius: min(38, playerDrag * 0.25), style: .continuous))
+            .scaleEffect(1 - min(0.045, playerDrag / max(1, geo.size.height) * 0.045), anchor: .top)
             .contentShape(Rectangle())
             .offset(y: playerDrag)
             .simultaneousGesture(
                 DragGesture(minimumDistance: 18)
                     .updating($playerDrag) { value, state, _ in
                         if value.translation.height > 0 && abs(value.translation.height) > abs(value.translation.width) {
-                            state = value.translation.height
+                            state = min(geo.size.height, value.translation.height)
                         }
                     }
                     .onEnded { value in
-                        if value.translation.height > 0 && abs(value.translation.height) > abs(value.translation.width) && (value.translation.height > 110 || value.predictedEndTranslation.height > 220) {
+                        if value.translation.height > 0 && abs(value.translation.height) > abs(value.translation.width) && (value.translation.height > geo.size.height * 0.23 || value.predictedEndTranslation.height > geo.size.height * 0.42) {
                             expanded = false
                         }
                     }
             )
-            .animation(.interactiveSpring(), value: playerDrag)
+            .animation(playerDrag == 0 ? .spring(response: 0.32, dampingFraction: 0.86) : nil, value: playerDrag)
         }.preferredColorScheme(.dark)
     }
     private var settingsView: some View {
