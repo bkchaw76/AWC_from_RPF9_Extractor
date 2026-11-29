@@ -411,8 +411,8 @@ struct ContentView: View {
                                     HStack { Image(systemName:"mic"); Text(episode.title); Spacer(); Text(time(episode.duration)).font(.caption).foregroundStyle(.secondary) }.padding(10)
                                 }
                             }
-                        }.frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,16)
-                    }
+                        }.frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,160)
+                    }.ignoresSafeArea(.container,edges:.bottom)
                 } else {
                 ScrollView {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
@@ -421,12 +421,12 @@ struct ContentView: View {
                                 VStack(spacing:9) { artwork(r.logos[s.name],size:90);Text(s.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.center) }.frame(maxWidth:.infinity).frame(height:150).background(r.selected?.name == s.name ? selectedTile : tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(r.selected?.name == s.name ? coral : Color.primary.opacity(0.12)))
                             }.buttonStyle(.plain)
                         }
-                    }.padding(.bottom,16)
+                    }.padding(.bottom,160)
+                }.ignoresSafeArea(.container,edges:.bottom)
                 }
-                }
-            }.padding(18)
+            }.padding(.horizontal,18).padding(.top,18)
         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
-        .background(background)
+        .background(background.ignoresSafeArea())
     }
     private var nativeMiniPlayer: some View {
         HStack(spacing:12) {
