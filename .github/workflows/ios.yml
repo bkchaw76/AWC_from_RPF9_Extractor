@@ -1,7 +1,7 @@
-name: AWC Radio iOS
+name: AWC Radio iOS UIKit Morph
 on:
   push:
-    branches: [feature/ios-radio]
+    branches: [feature/ios-uikit-morph]
     paths: ['ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 permissions:
@@ -44,5 +44,5 @@ jobs:
           shasum -a 256 AWC-Radio-iOS.ipa > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: AWC-Radio-iOS-v0.2
+          name: AWC-Radio-iOS-UIKitMorph
           path: dist/
