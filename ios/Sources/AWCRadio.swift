@@ -339,17 +339,16 @@ struct ContentView: View {
             view.matchedTransitionSource(id: "radioPlayer", in: playerTransition)
         } else { view }
     }
-    @ViewBuilder private var playerCover: some View {
-        if #available(iOS 18.0, *) {
-            playerScreen.navigationTransition(.zoom(sourceID: "radioPlayer", in: playerTransition))
-        } else { playerScreen }
-    }
     private var playerScreen: some View {
         GeometryReader { geo in
             expandedPlayer(width: geo.size.width, height: geo.size.height, topInset: geo.safeAreaInsets.top)
-                .background { artworkGradient.ignoresSafeArea() }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .preferredColorScheme(chosenScheme)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            background.ignoresSafeArea()
+            artworkGradient.ignoresSafeArea()
+        }
         .tint(coral)
         .alert("Stream health",isPresented:$diagnostics){Button("OK",role:.cancel){}} message:{Text(r.streamDiagnostics)}
         .confirmationDialog("Sleep timer",isPresented:$sleepMenu){ sleepOptions }
@@ -405,7 +404,7 @@ struct ContentView: View {
         }
         guard let best = bins.values.max(by:{$0.weight < $1.weight}), best.weight > 0 else { artworkTint = fallback; return }
         let tint = Color(red:best.r/best.weight,green:best.g/best.weight,blue:best.b/best.weight)
-        withAnimation(.easeInOut(duration:0.45)) { artworkTint = tint }
+        artworkTint = tint
     }
     private var artworkGradient: some View {
         ZStack {
@@ -594,6 +593,7 @@ struct ContentView: View {
                 Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:44,height:44)
             }.buttonStyle(.plain)
         }.padding(.horizontal,16).padding(.vertical,4)
+        .contentShape(Rectangle())
     }
     @ViewBuilder private var mainNavigation: some View {
         if #available(iOS 26.0, *) {
@@ -604,7 +604,7 @@ struct ContentView: View {
                         .tag(navNames[i])
                 }
             }
-            .tabBarMinimizeBehavior(.never)
+            .tabBarMinimizeBehavior(.onScrollDown)
             .tabViewBottomAccessory { playerSource(nativeMiniPlayer) }
         } else {
             VStack(spacing:8) {
@@ -616,7 +616,14 @@ struct ContentView: View {
     }
     var body: some View {
         mainNavigation
-        .fullScreenCover(isPresented: $expanded) { playerCover }
+        .fullScreenCover(isPresented: $expanded) {
+            if #available(iOS 18.0, *) {
+                playerScreen
+                    .navigationTransition(.zoom(sourceID: "radioPlayer", in: playerTransition))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(background.ignoresSafeArea())
+            } else { playerScreen }
+        }
         .preferredColorScheme(chosenScheme).tint(coral)
         .onAppear { updateArtworkTint(currentArtwork) }
         .onChange(of:currentArtwork) { image in updateArtworkTint(image) }
