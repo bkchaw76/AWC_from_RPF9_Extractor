@@ -469,7 +469,8 @@ struct ContentView: View {
         }.frame(height:52).padding(5).modifier(MiniPlayerGlass()).padding(.horizontal,18).padding(.bottom,8)
     }
     private func mainContent(_ section: String) -> some View {
-        VStack(alignment:.leading,spacing:12) {
+        ScrollView {
+            VStack(alignment:.leading,spacing:12) {
                 HStack {
                     Text("📻 VI Radio").font(.largeTitle.bold()).foregroundStyle(coral)
                     Spacer()
@@ -482,7 +483,6 @@ struct ContentView: View {
                 if section == "Shows" {
                     if let show = selectedShow { showDetail(show) } else { showGrid }
                 } else {
-                ScrollView {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
                         ForEach(r.stations.filter{ (section != "Favorites" || r.favorites.contains($0.name)) && (section != "Search" || search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
                             Button { r.play(s) } label: {
@@ -490,14 +490,14 @@ struct ContentView: View {
                             }.buttonStyle(.plain)
                         }
                     }.padding(.bottom,160)
-                }.ignoresSafeArea(.container,edges:.bottom)
                 }
             }.padding(.horizontal,18).padding(.top,18)
+        }.ignoresSafeArea(.container,edges:.bottom)
         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
         .background(background.ignoresSafeArea())
     }
     private var showGrid: some View {
-        ScrollView {
+        VStack(alignment:.leading,spacing:12) {
             if !r.showsStatus.isEmpty { Text(r.showsStatus).foregroundStyle(.secondary) }
             LazyVGrid(columns:[GridItem(.flexible(),spacing:12),GridItem(.flexible(),spacing:12)],spacing:12) {
                 ForEach(r.shows) { show in
@@ -509,7 +509,7 @@ struct ContentView: View {
                     }.buttonStyle(.plain)
                 }
             }.padding(.bottom,160)
-        }.ignoresSafeArea(.container,edges:.bottom)
+        }
     }
     private func episodeActive(_ show: RadioShow, _ ep: ShowEpisode) -> Bool {
         r.selected?.name == show.name && r.episode?.id == ep.id
@@ -544,7 +544,7 @@ struct ContentView: View {
         }.buttonStyle(.plain)
     }
     private func showDetail(_ show: RadioShow) -> some View {
-        ScrollView {
+        VStack {
             VStack(alignment:.leading,spacing:18) {
                 HStack {
                     Button { withAnimation(.smooth) { selectedShow = nil } } label: { Image(systemName:"chevron.left").frame(width:44,height:44).modifier(RadioGlass(radius:22,tint:.clear)) }
@@ -566,7 +566,7 @@ struct ContentView: View {
                     }
                 }
             }.padding(.bottom,160)
-        }.ignoresSafeArea(.container,edges:.bottom)
+        }
     }
     private var nativeMiniPlayer: some View {
         HStack(spacing:12) {
