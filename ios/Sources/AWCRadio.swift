@@ -1,3 +1,4 @@
+import LNPopupUI
 import SwiftUI
 import UIKit
 import AVKit
@@ -332,18 +333,7 @@ struct ContentView: View {
     @State private var settings = false
     @State private var mainTab = "Radio"
     @State private var expanded = false
-    @Namespace private var playerTransition
     private func settle(_ open: Bool) { expanded = open }
-    @ViewBuilder private func playerSource<V: View>(_ view: V) -> some View {
-        if #available(iOS 18.0, *) {
-            view.matchedTransitionSource(id: "radioPlayer", in: playerTransition)
-        } else { view }
-    }
-    @ViewBuilder private var playerCover: some View {
-        if #available(iOS 18.0, *) {
-            playerScreen.navigationTransition(.zoom(sourceID: "radioPlayer", in: playerTransition))
-        } else { playerScreen }
-    }
     private var playerScreen: some View {
         GeometryReader { geo in
             expandedPlayer(width: geo.size.width, height: geo.size.height, topInset: geo.safeAreaInsets.top)
@@ -604,19 +594,30 @@ struct ContentView: View {
                         .tag(navNames[i])
                 }
             }
-            .tabBarMinimizeBehavior(.never)
-            .tabViewBottomAccessory { playerSource(nativeMiniPlayer) }
+            .tabBarMinimizeBehavior(.onScrollDown)
         } else {
             VStack(spacing:8) {
                 mainContent(mainTab)
-                playerSource(nativeMiniPlayer.modifier(MiniPlayerGlass())).padding(.horizontal,18)
                 legacyBottomNavigation
             }
         }
     }
     var body: some View {
         mainNavigation
-        .fullScreenCover(isPresented: $expanded) { playerCover }
+        .popup(isBarPresented: .constant(true), isPopupOpen: $expanded) {
+            playerScreen
+                .popupTitle(r.now?.isMusic == true ? (r.now?.displayTitle ?? r.selected?.name ?? "Choose a station") : (r.selected?.name ?? "Choose a station"), subtitle: r.now?.isMusic == true ? (r.now?.displayArtist ?? "Live radio") : (r.now?.displayTitle ?? "Live radio"))
+                .popupImage(currentArtwork.map { Image(uiImage: $0) } ?? Image(systemName: "radio"))
+                .popupBarButtons {
+                    ToolbarItemGroup(placement: .popupBar) {
+                        Button { if r.playing { r.pause() } else { r.resume() } } label: {
+                            Image(systemName: r.playing ? "pause.fill" : "play.fill")
+                        }
+                    }
+                }
+        }
+        .popupInteractionStyle(.automatic)
+        .popupCloseButtonStyle(.none)
         .preferredColorScheme(chosenScheme).tint(coral)
         .onAppear { updateArtworkTint(currentArtwork) }
         .onChange(of:currentArtwork) { image in updateArtworkTint(image) }
