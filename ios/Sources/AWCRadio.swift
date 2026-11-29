@@ -8,6 +8,16 @@ struct Station: Codable, Identifiable {
     let name: String
     var id: String { name }
 }
+struct RadioShow: Codable, Identifiable {
+    let name: String
+    let episodes: [ShowEpisode]
+    var id: String { name }
+}
+struct ShowEpisode: Codable, Identifiable {
+    let id: Int
+    let title: String
+    let duration: Double
+}
 struct NextSong: Codable { let title: String?; let artist: String? }
 struct Now: Codable {
     let kind: String?
@@ -34,6 +44,12 @@ struct Now: Codable {
     @Published var djAvailable = false
     @Published var djMessage = "Reading server setting…"
     @Published var stations: [Station] = []
+    @Published var shows: [RadioShow] = []
+    @Published var showsStatus = "Loading shows…"
+    func loadShows() async {
+        guard let u = url(base,"/api/podcasts") else { showsStatus = "Connect to server first"; return }
+        do { shows = try JSONDecoder().decode([RadioShow].self,from:try await data(u)); showsStatus = shows.isEmpty ? "No shows available" : "" } catch { showsStatus = "Unable to load shows" }
+    }
     @Published var selected: Station?
     @Published var now: Now?
     @Published var art: UIImage?
@@ -241,7 +257,7 @@ struct ContentView: View {
     private var chosenScheme: ColorScheme? { appearance == "light" ? .light : appearance == "dark" ? .dark : nil }
     private var dark: Bool { (chosenScheme ?? systemScheme) == .dark }
     @State private var settings = false
-    @State private var onlyFavorites = false
+    @State private var mainTab = "Radio"
     @State private var expanded = false
     @State private var collapse: CGFloat = 1
     @State private var morph: CGFloat = 1
@@ -312,8 +328,18 @@ struct ContentView: View {
     private func artwork(_ image:UIImage?,size:CGFloat) -> some View {
         Group { if let image { Image(uiImage:image).resizable().scaledToFit() } else { Image(systemName:"radio").font(.system(size:size*0.35)).foregroundStyle(.secondary) } }.frame(width:size,height:size)
     }
-    private func tab(_ name:String,active:Bool,action:@escaping ()->Void) -> some View {
-        Button(action:action){Text(name).font(.subheadline).padding(10).frame(maxWidth:.infinity).foregroundStyle(active ? coral : Color.primary).modifier(RadioGlass(radius:12,tint:active ? coral.opacity(0.25) : .clear))}.buttonStyle(.plain)
+    private func navTab(_ name:String,_ symbol:String) -> some View {
+        Button {
+            mainTab = name
+            if name == "Shows" { Task { await r.loadShows() } }
+        } label: {
+            VStack(spacing:4) {
+                Image(systemName:symbol).font(.system(size:23,weight:.medium))
+                Text(name).font(.caption.weight(.medium))
+            }.frame(maxWidth:.infinity).frame(height:52)
+                .foregroundStyle(mainTab == name ? coral : Color.primary)
+                .background(mainTab == name ? Color.primary.opacity(0.09) : Color.clear,in:Capsule())
+        }.buttonStyle(.plain).accessibilityAddTraits(mainTab == name ? .isSelected : [])
     }
     var body: some View {
         GeometryReader { root in
@@ -328,16 +354,29 @@ struct ContentView: View {
                     }.buttonStyle(.plain).accessibilityLabel("Settings")
                 }
                 Text(r.status == "Ready" ? "\(r.stations.count) stations ready" : r.status).font(.subheadline).foregroundStyle(.secondary)
-                HStack { tab("Radio",active:!onlyFavorites){onlyFavorites=false};tab("★ Favourites",active:onlyFavorites){onlyFavorites=true} }
-                TextField("Find a station",text:$search).padding(12).modifier(RadioGlass(radius:12,tint:.clear))
+                if mainTab == "Search" { TextField("Find a station",text:$search).padding(12).modifier(RadioGlass(radius:12,tint:.clear)) }
+                if mainTab == "Shows" {
+                    ScrollView {
+                        VStack(alignment:.leading,spacing:16) {
+                            if !r.showsStatus.isEmpty { Text(r.showsStatus).foregroundStyle(.secondary) }
+                            ForEach(r.shows) { show in
+                                Text(show.name).font(.headline)
+                                ForEach(show.episodes) { episode in
+                                    HStack { Image(systemName:"mic"); Text(episode.title); Spacer(); Text(time(episode.duration)).font(.caption).foregroundStyle(.secondary) }.padding(10)
+                                }
+                            }
+                        }.frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,164)
+                    }
+                } else {
                 ScrollView {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
-                        ForEach(r.stations.filter{ (!onlyFavorites || r.favorites.contains($0.name)) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
+                        ForEach(r.stations.filter{ (mainTab != "Favorites" || r.favorites.contains($0.name)) && (mainTab != "Search" || search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
                             Button { r.play(s) } label: {
                                 VStack(spacing:9) { artwork(r.logos[s.name],size:90);Text(s.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.center) }.frame(maxWidth:.infinity).frame(height:150).background(r.selected?.name == s.name ? selectedTile : tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(r.selected?.name == s.name ? coral : Color.primary.opacity(0.12)))
                             }.buttonStyle(.plain)
                         }
-                    }.padding(.bottom,90)
+                    }.padding(.bottom,164)
+                }
                 }
             }.padding(18)
                 .scaleEffect(0.94 + 0.06 * min(1,collapse))
@@ -350,12 +389,20 @@ struct ContentView: View {
                     }.buttonStyle(.plain)
                     Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).foregroundStyle(Color.primary)}.buttonStyle(.plain)
                 }.padding(.horizontal,16).padding(.vertical,9).opacity(Double(morph))
-            }.padding(.horizontal,18).padding(.bottom,8).frame(maxHeight:.infinity,alignment:.bottom).allowsHitTesting(!expanded).zIndex(2)
+            }.padding(.horizontal,18).padding(.bottom,80).frame(maxHeight:.infinity,alignment:.bottom).allowsHitTesting(!expanded).zIndex(2)
+            VStack {
+                HStack(spacing:2) {
+                    navTab("Radio","radio")
+                    navTab("Shows","mic.fill")
+                    navTab("Favorites","star.fill")
+                    navTab("Search","magnifyingglass")
+                }.padding(5).modifier(RadioGlass(radius:32,tint:.clear))
+            }.padding(.horizontal,18).padding(.bottom,8).frame(maxHeight:.infinity,alignment:.bottom).opacity(Double(morph)).allowsHitTesting(!expanded).zIndex(2)
             let p = max(0,collapse)
             let w = root.size.width
             let h = root.size.height
             let miniHeight: CGFloat = 72
-            let miniY = h - 8 - miniHeight/2
+            let miniY = h - 80 - miniHeight/2
             let panelWidth = mix(w,w-36,morph)
             let panelHeight = mix(h,miniHeight,morph)
             let panelY = mix(h/2+p*(h-miniHeight),miniY,morph)
