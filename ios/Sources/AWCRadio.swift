@@ -329,8 +329,8 @@ struct ContentView: View {
                     }.padding(.bottom,90)
                 }
             }.padding(18)
-                .scaleEffect(0.94 + 0.06 * collapse)
-                .brightness(-0.18 * Double(1-collapse))
+                .scaleEffect(0.94 + 0.06 * min(1,collapse))
+                .brightness(-0.18 * Double(1-min(1,collapse)))
                 .allowsHitTesting(!expanded)
             VStack {
                 HStack(spacing:13) {
@@ -340,7 +340,7 @@ struct ContentView: View {
                     Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).foregroundStyle(Color.primary)}.buttonStyle(.plain)
                 }.padding(.horizontal,16).padding(.vertical,9).opacity(Double(morph))
             }.padding(.horizontal,18).padding(.bottom,8).frame(maxHeight:.infinity,alignment:.bottom).allowsHitTesting(!expanded).zIndex(2)
-            let p = min(1,max(0,collapse))
+            let p = max(0,collapse)
             let w = root.size.width
             let h = root.size.height
             let miniHeight: CGFloat = 72
@@ -444,7 +444,7 @@ struct ContentView: View {
                         var transaction = Transaction(animation:nil)
                         transaction.disablesAnimations = true
                         withTransaction(transaction) {
-                            collapse = min(1,max(0,(dragStart ?? 0) + value.translation.height / max(1,height-72)))
+                            collapse = min(height / max(1,height-72),max(0,(dragStart ?? 0) + value.translation.height / max(1,height-72)))
                         }
                     }
                     .onEnded { value in
