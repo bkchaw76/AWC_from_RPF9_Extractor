@@ -483,7 +483,7 @@ struct ContentView: View {
                 }
             }
             .tabBarMinimizeBehavior(.never)
-            .tabViewBottomAccessory { nativeMiniPlayer.opacity(transitionVisible ? Double(min(1,max(0,collapse)*3)) * Double(1 - min(1,max(0,(morph-0.45)/0.55))) : 1) }
+            .tabViewBottomAccessory { nativeMiniPlayer.opacity(1) }
         } else {
             VStack(spacing:8) {
                 mainContent(mainTab)
@@ -554,7 +554,7 @@ struct ContentView: View {
             .padding(.horizontal,16)
             .frame(width:max(1,morphWidth),height:miniHeight)
             .position(x:mix(w/2,miniX,q),y:morphY)
-            .opacity(transitionVisible ? Double(max(0,(q-0.45)/0.55)) : 0)
+            .opacity(transitionVisible ? Double(max(0,(q-0.45)/0.55) * min(1,(1-q)*8)) : 0)
             .allowsHitTesting(false)
             .zIndex(4)
             let artSize = min(w-48,max(80,min(h*0.34,h-440)))
