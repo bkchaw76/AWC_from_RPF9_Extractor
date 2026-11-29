@@ -244,12 +244,14 @@ struct ContentView: View {
     @State private var onlyFavorites = false
     @State private var expanded = false
     @State private var collapse: CGFloat = 1
+    @State private var morph: CGFloat = 1
     @State private var dragStart: CGFloat? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private func settle(_ open: Bool) {
         withAnimation(reduceMotion ? .easeInOut(duration:0.18) : .spring(response:0.42,dampingFraction:0.86)) {
             expanded = open
             collapse = open ? 0 : 1
+            morph = open ? 0 : 1
         }
     }
     private func mix(_ a: CGFloat,_ b: CGFloat,_ p: CGFloat) -> CGFloat { a+(b-a)*p }
@@ -336,26 +338,26 @@ struct ContentView: View {
                         HStack { artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:52).clipShape(RoundedRectangle(cornerRadius:12)).opacity(0);VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text([r.now?.displayTitle ?? "Live radio",r.now?.displayArtist ?? ""].filter{ !$0.isEmpty }.joined(separator:" — ")).font(.subheadline.weight(.regular)).foregroundStyle(Color.secondary).lineLimit(1)};Spacer() }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).foregroundStyle(Color.primary)}.buttonStyle(.plain)
-                }.padding(.horizontal,16).padding(.vertical,9).opacity(Double(max(0,(collapse-0.85)/0.15)))
+                }.padding(.horizontal,16).padding(.vertical,9).opacity(Double(morph))
             }.padding(.horizontal,18).padding(.bottom,8).frame(maxHeight:.infinity,alignment:.bottom).allowsHitTesting(!expanded).zIndex(2)
             let p = min(1,max(0,collapse))
             let w = root.size.width
             let h = root.size.height
             let miniHeight: CGFloat = 72
             let miniY = h - 8 - miniHeight/2
-            let panelWidth = mix(w,w-36,p)
-            let panelHeight = mix(h,miniHeight,p)
-            let panelY = mix(h/2,miniY,p)
+            let panelWidth = mix(w,w-36,morph)
+            let panelHeight = mix(h,miniHeight,morph)
+            let panelY = mix(h/2+p*(h-miniHeight),miniY,morph)
             RoundedRectangle(cornerRadius:mix(0,miniHeight/2,p),style:.continuous)
                 .fill(background.opacity(0.96))
                 .frame(width:panelWidth,height:panelHeight)
-                .opacity(Double(1 - max(0,(p-0.85)/0.15)))
+                .opacity(Double(1-morph))
                 .position(x:w/2,y:panelY)
                 .allowsHitTesting(false)
                 .zIndex(1)
             Color.clear.modifier(MiniPlayerGlass())
                 .frame(width:w-36,height:miniHeight)
-                .opacity(Double(max(0,(p-0.85)/0.15)))
+                .opacity(Double(morph))
                 .position(x:w/2,y:miniY)
                 .allowsHitTesting(false)
                 .zIndex(1)
@@ -363,19 +365,19 @@ struct ContentView: View {
                 .frame(width:w,height:h + root.safeAreaInsets.top + root.safeAreaInsets.bottom)
                 .clipShape(RoundedRectangle(cornerRadius:mix(42,38,p),style:.continuous))
                 .position(x:w/2,y:(h + root.safeAreaInsets.bottom - root.safeAreaInsets.top)/2 + p*(h-miniHeight))
-                .opacity(Double(1 - max(0,(p-0.85)/0.15)))
+                .opacity(Double(1-morph))
                 .allowsHitTesting(false)
                 .zIndex(3)
             expandedPlayer(width:w,height:h,topInset:root.safeAreaInsets.top)
                 .frame(width:w,height:h)
-                .opacity(Double(1 - max(0,(p-0.85)/0.15)))
+                .opacity(Double(1-morph))
                 .offset(y:p*(h-miniHeight))
                 .allowsHitTesting(expanded)
                 .accessibilityHidden(!expanded)
                 .zIndex(3)
             let artSize = min(w-48,max(80,min(h*0.34,h-440)))
             let artTop: CGFloat = 68 + 2 * (h < 750 ? 8 : 14) + max(12,76-root.safeAreaInsets.top)
-            let artProgress = min(1,max(0,(p-0.85)/0.15))
+            let artProgress = min(1,max(0,morph))
             let draggedArtY = artTop + artSize/2 + p*(h-miniHeight)
             artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,52,artProgress))
                 .clipShape(RoundedRectangle(cornerRadius:mix(24,12,artProgress)))
