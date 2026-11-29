@@ -49,6 +49,26 @@ struct Now: Codable {
     @Published var episode: ShowEpisode?
     @Published var episodePosition: Double = 0
     @Published var episodeLoading = false
+    private var restoringEpisode = false
+    private var episodeObserver: Any?
+    private var episodeEndObserver: NSObjectProtocol?
+    private var episodePositions: [String:Double] = UserDefaults.standard.dictionary(forKey:"episodePositions") as? [String:Double] ?? [:]
+    private var showEpisodes: [String:Int] = UserDefaults.standard.dictionary(forKey:"showEpisodes") as? [String:Int] ?? [:]
+    private func episodeKey(_ show:String,_ id:Int) -> String { "\(show)/\(id)" }
+    func savedPosition(_ show:RadioShow,_ item:ShowEpisode) -> Double { episodePositions[episodeKey(show.name,item.id)] ?? 0 }
+    func preferredEpisode(_ show:RadioShow) -> ShowEpisode? { show.episodes.first(where:{$0.id == showEpisodes[show.name]}) ?? show.episodes.first }
+    private func saveEpisodePosition() {
+        guard !restoringEpisode, let episode, let name = selected?.name else { return }
+        let pos = player?.currentTime().seconds ?? episodePosition
+        guard pos.isFinite, pos >= 0 else { return }
+        episodePositions[episodeKey(name,episode.id)] = pos
+        UserDefaults.standard.set(episodePositions,forKey:"episodePositions")
+    }
+    private func detachEpisodeObservers() {
+        if let observer = episodeObserver { player?.removeTimeObserver(observer); episodeObserver = nil }
+        if let observer = episodeEndObserver { NotificationCenter.default.removeObserver(observer); episodeEndObserver = nil }
+        restoringEpisode = false
+    }
     @Published var showsStatus = "Loading shows…"
     func loadShows() async {
         guard let u = url(base,"/api/podcasts") else { showsStatus = "Connect to server first"; return }
@@ -76,7 +96,7 @@ struct Now: Codable {
     private var lastAdvance = Date()
     private var lastPosition = -1.0
     func checkHealth() {
-        if let episode { let position = player?.currentTime().seconds ?? 0; if position.isFinite { episodePosition = max(0,position) }; episodeLoading = player?.timeControlStatus == .waitingToPlayAtSpecifiedRate || player?.currentItem?.status == .unknown; if episodePosition >= episode.duration - 0.2 && episode.duration > 0 && !episodeLoading { playing = false }; return }
+        if let episode { if restoringEpisode { return }; let position = player?.currentTime().seconds ?? 0; if position.isFinite { episodePosition = max(0,position) }; episodeLoading = player?.timeControlStatus == .waitingToPlayAtSpecifiedRate || player?.currentItem?.status == .unknown; if episodePosition >= episode.duration - 0.2 && episode.duration > 0 && !episodeLoading { playing = false }; return }
         let t = Date(); let pos = player?.currentTime().seconds ?? 0
         if pos.isFinite && pos != lastPosition { lastPosition = pos; lastAdvance = t }
         let item = player?.currentItem
@@ -177,6 +197,7 @@ struct Now: Codable {
     }
     func play(_ s:Station) {
         guard let u = url(base,path(s)+"/stream?codec="+codec+"&bitrate="+String(rate)) else { return }
+        saveEpisodePosition(); detachEpisodeObservers()
         streamRoute = base == local ? "Local streaming" : base == remote ? "Remote streaming" : "Unknown connection"
         streamServer = u.host.map { host in host + (u.port.map { ":\($0)" } ?? "") } ?? ""
         recovery?.cancel(); recovery = nil
@@ -225,13 +246,15 @@ struct Now: Codable {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
     func toggleArt() { guard episode == nil else { return }; album.toggle(); artURL = nil; Task { await refresh(revision) } }
-    func pause() { recovery?.cancel(); recovery = nil; watchdog?.cancel(); player?.pause(); playing = false; status = "Paused" }
-    func resume() { if episode != nil { player?.play(); playing = true; status = "Playing" } else if let selected { play(selected) } }
+    func pause() { saveEpisodePosition(); recovery?.cancel(); recovery = nil; watchdog?.cancel(); player?.pause(); playing = false; status = "Paused" }
+    func resume() { if episode != nil { if let episode, episodePosition >= episode.duration - 0.2 { player?.seek(to:.zero); episodePosition = 0 }; if !restoringEpisode { player?.play() }; playing = true; status = "Playing" } else if let selected { play(selected) } }
     func playEpisode(_ show: RadioShow, _ item: ShowEpisode) {
         guard let u = url(base,"/api/podcasts/"+(show.name.addingPercentEncoding(withAllowedCharacters:.alphanumerics) ?? "")+"/\(item.id)/audio") else { return }
+        saveEpisodePosition(); detachEpisodeObservers()
         recovery?.cancel(); recovery = nil; watchdog?.cancel(); poll?.cancel(); revision += 1
         observation = nil; player?.pause()
-        selected = Station(name:show.name); episode = item; episodePosition = 0; episodeLoading = true
+        selected = Station(name:show.name); episode = item; episodePosition = savedPosition(show,item); episodeLoading = true
+        showEpisodes[show.name] = item.id; UserDefaults.standard.set(showEpisodes,forKey:"showEpisodes")
         now = Now(kind:"song",start:nil,end:nil,next_song:nil,title:item.title,artist:show.name,artwork:nil)
         art = showLogos[show.name]; artURL = nil
         try? AVAudioSession.sharedInstance().setCategory(.playback,mode:.default)
@@ -239,7 +262,35 @@ struct Now: Codable {
         let asset = AVURLAsset(url:u,options:["AVURLAssetHTTPHeaderFieldsKey":headers(u)])
         let p = AVPlayer(playerItem:AVPlayerItem(asset:asset))
         player = p; playing = true; status = "Playing"; health = 0
-        p.play()
+        let token = revision
+        let resumeAt = episodePosition >= item.duration - 1 ? 0 : episodePosition
+        restoringEpisode = resumeAt > 0
+        episodePosition = resumeAt
+        episodeObserver = p.addPeriodicTimeObserver(forInterval:CMTime(seconds:1,preferredTimescale:600),queue:.main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.revision == token, !self.restoringEpisode else { return }
+                self.checkHealth(); self.saveEpisodePosition()
+            }
+        }
+        episodeEndObserver = NotificationCenter.default.addObserver(forName:.AVPlayerItemDidPlayToEndTime,object:p.currentItem,queue:.main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.revision == token else { return }
+                self.playing = false; self.episodeLoading = false; self.episodePosition = item.duration
+                self.episodePositions[self.episodeKey(show.name,item.id)] = item.duration
+                if let i = show.episodes.firstIndex(where:{$0.id == item.id}), show.episodes.indices.contains(i+1) { self.showEpisodes[show.name] = show.episodes[i+1].id }
+                UserDefaults.standard.set(self.episodePositions,forKey:"episodePositions")
+                UserDefaults.standard.set(self.showEpisodes,forKey:"showEpisodes")
+            }
+        }
+        if restoringEpisode {
+            p.seek(to:CMTime(seconds:resumeAt,preferredTimescale:600),toleranceBefore:.zero,toleranceAfter:.zero) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.revision == token else { return }
+                    self.restoringEpisode = false
+                    if self.playing { self.player?.play() }
+                }
+            }
+        } else { p.play() }
         var info: [String:Any] = [MPMediaItemPropertyTitle:item.title,MPMediaItemPropertyArtist:show.name,MPMediaItemPropertyPlaybackDuration:item.duration,MPNowPlayingInfoPropertyPlaybackRate:1.0]
         if let art { info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize:art.size){_ in art} }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
@@ -479,7 +530,7 @@ struct ContentView: View {
     }
     private func episodeButton(_ show: RadioShow, _ ep: ShowEpisode, featured: Bool = false) -> some View {
         let active = episodeActive(show,ep)
-        let remaining = max(0,ep.duration - (active ? r.episodePosition : 0))
+        let remaining = max(0,ep.duration - (active ? r.episodePosition : r.savedPosition(show,ep)))
         return Button { toggleEpisode(show,ep) } label: {
             HStack(spacing:8) {
                 if active && r.episodeLoading { ProgressView().controlSize(.mini) }
@@ -494,7 +545,7 @@ struct ContentView: View {
                 if active {
                     ProgressView(value:min(1,r.episodePosition / max(1,ep.duration))).frame(width:featured ? 84 : 44)
                 }
-                Text(featured && !active ? "Play Episode" : "\(Int(ceil(remaining/60)))m")
+                Text(featured && !active ? (r.savedPosition(show,ep) > 0 ? "Continue Episode" : "Play Episode") : "\(Int(ceil(remaining/60)))m")
                     .monospacedDigit()
             }.font(.subheadline.weight(.semibold))
             .padding(.horizontal,featured ? 26 : 14).padding(.vertical,featured ? 14 : 8)
@@ -513,7 +564,7 @@ struct ContentView: View {
                 VStack(spacing:14) {
                     artwork(r.showLogos[show.name],size:240).clipShape(RoundedRectangle(cornerRadius:18))
                     Text(show.name).font(.title.bold()).multilineTextAlignment(.center)
-                    if let first = (r.selected?.name == show.name ? r.episode : nil) ?? show.episodes.last { episodeButton(show,first,featured:true) }
+                    if let first = r.preferredEpisode(show) { episodeButton(show,first,featured:true) }
                     Text("\(show.episodes.count) episodes").foregroundStyle(.secondary)
                 }.frame(maxWidth:.infinity).padding(.vertical,18).background(tile,in:RoundedRectangle(cornerRadius:24))
                 Text("Episodes").font(.title2.bold())
