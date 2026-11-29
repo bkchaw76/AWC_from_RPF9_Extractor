@@ -235,6 +235,10 @@ private struct MiniPlayerGlass: ViewModifier {
 }
 struct ContentView: View {
     @StateObject private var r = Radio()
+    @AppStorage("appearance") private var appearance = "system"
+    @Environment(\.colorScheme) private var systemScheme
+    private var chosenScheme: ColorScheme? { appearance == "light" ? .light : appearance == "dark" ? .dark : nil }
+    private var dark: Bool { (chosenScheme ?? systemScheme) == .dark }
     @State private var settings = false
     @State private var onlyFavorites = false
     @State private var expanded = false
@@ -245,14 +249,15 @@ struct ContentView: View {
     private var healthColor: Color { [Color.gray,Color.red,Color.yellow,Color.green][r.health] }
     @State private var sleepTask: Task<Void,Never>?
     @State private var sleepLabel = "Sleep timer"
-    private let coral = Color(red:1,green:0.455,blue:0.345)
-    private let background = Color(red:0.067,green:0.075,blue:0.106)
-    private let tile = Color(red:0.129,green:0.149,blue:0.2)
+    private var coral: Color { dark ? Color(red:1,green:0.455,blue:0.345) : Color(red:0.77,green:0.22,blue:0.13) }
+    private var background: Color { dark ? Color(red:0.067,green:0.075,blue:0.106) : Color(red:0.96,green:0.96,blue:0.98) }
+    private var tile: Color { dark ? Color(red:0.129,green:0.149,blue:0.2) : .white }
+    private var selectedTile: Color { dark ? Color(red:0.216,green:0.188,blue:0.263) : Color(red:1,green:0.91,blue:0.88) }
     private func artwork(_ image:UIImage?,size:CGFloat) -> some View {
         Group { if let image { Image(uiImage:image).resizable().scaledToFit() } else { Image(systemName:"radio").font(.system(size:size*0.35)).foregroundStyle(.secondary) } }.frame(width:size,height:size)
     }
     private func tab(_ name:String,active:Bool,action:@escaping ()->Void) -> some View {
-        Button(action:action){Text(name).font(.subheadline).padding(10).frame(maxWidth:.infinity).foregroundStyle(active ? coral : Color.white).modifier(RadioGlass(radius:12,tint:active ? coral.opacity(0.25) : .clear))}.buttonStyle(.plain)
+        Button(action:action){Text(name).font(.subheadline).padding(10).frame(maxWidth:.infinity).foregroundStyle(active ? coral : Color.primary).modifier(RadioGlass(radius:12,tint:active ? coral.opacity(0.25) : .clear))}.buttonStyle(.plain)
     }
     var body: some View {
         ZStack {
@@ -266,7 +271,7 @@ struct ContentView: View {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
                         ForEach(r.stations.filter{ (!onlyFavorites || r.favorites.contains($0.name)) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
                             Button { r.play(s) } label: {
-                                VStack(spacing:9) { artwork(r.logos[s.name],size:90);Text(s.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.center) }.frame(maxWidth:.infinity).frame(height:150).background(r.selected?.name == s.name ? Color(red:0.216,green:0.188,blue:0.263) : tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(r.selected?.name == s.name ? coral : Color.white.opacity(0.12)))
+                                VStack(spacing:9) { artwork(r.logos[s.name],size:90);Text(s.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.center) }.frame(maxWidth:.infinity).frame(height:150).background(r.selected?.name == s.name ? selectedTile : tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(r.selected?.name == s.name ? coral : Color.primary.opacity(0.12)))
                             }.buttonStyle(.plain)
                         }
                     }.padding(.bottom,90)
@@ -275,9 +280,9 @@ struct ContentView: View {
             VStack {
                 HStack(spacing:13) {
                     Button { if r.selected != nil { expanded=true } } label: {
-                        HStack { artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:52).clipShape(RoundedRectangle(cornerRadius:12));VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text([r.now?.displayTitle ?? "Live radio",r.now?.displayArtist ?? ""].filter{ !$0.isEmpty }.joined(separator:" — ")).font(.subheadline.weight(.regular)).foregroundStyle(Color(red:0.65,green:0.68,blue:0.74)).lineLimit(1)};Spacer() }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                        HStack { artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:52).clipShape(RoundedRectangle(cornerRadius:12));VStack(alignment:.leading,spacing:5){Text(r.selected?.name ?? "Choose a station").bold();Text([r.now?.displayTitle ?? "Live radio",r.now?.displayArtist ?? ""].filter{ !$0.isEmpty }.joined(separator:" — ")).font(.subheadline.weight(.regular)).foregroundStyle(Color.secondary).lineLimit(1)};Spacer() }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
                     }.buttonStyle(.plain)
-                    Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).foregroundStyle(.white)}.buttonStyle(.plain)
+                    Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).foregroundStyle(Color.primary)}.buttonStyle(.plain)
                 }.padding(.horizontal,16).padding(.vertical,9).modifier(MiniPlayerGlass())
             }.padding(.horizontal,18).padding(.bottom,8).frame(maxHeight:.infinity,alignment:.bottom).zIndex(2)
             if expanded {
@@ -286,7 +291,7 @@ struct ContentView: View {
                     .zIndex(10)
             }
         }.animation(.spring(response: 0.35, dampingFraction: 0.86), value: expanded)
-        .preferredColorScheme(.dark).tint(coral)
+        .preferredColorScheme(chosenScheme).tint(coral)
         .task { await r.connect() }
         .task { while !Task.isCancelled { r.checkHealth();try? await Task.sleep(nanoseconds:1_000_000_000) } }
         .sheet(isPresented:$settings){settingsView}
@@ -297,16 +302,16 @@ struct ContentView: View {
     private var expandedPlayer: some View {
         GeometryReader { geo in
             ZStack {
-                LinearGradient(colors:[Color(red:0.4,green:0.188,blue:0.278),Color(red:0.094,green:0.075,blue:0.129)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
+                LinearGradient(colors:dark ? [Color(red:0.4,green:0.188,blue:0.278),Color(red:0.094,green:0.075,blue:0.129)] : [Color(red:1,green:0.86,blue:0.87),Color(red:0.98,green:0.96,blue:0.99)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
                 VStack(spacing: geo.size.height < 750 ? 8 : 14) {
-                    Capsule().fill(Color.white.opacity(0.42)).frame(width:36,height:4).padding(.top,4).accessibilityHidden(true)
+                    Capsule().fill(Color.primary.opacity(0.42)).frame(width:36,height:4).padding(.top,4).accessibilityHidden(true)
                     VStack(spacing: geo.size.height < 750 ? 8 : 14) {
                         HStack {
                             Button {expanded=false} label:{Image(systemName:"chevron.down").font(.system(size:22,weight:.medium)).frame(width:48,height:48)}
                             Spacer()
-                            Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor);Text(r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(Color(red:0.91,green:0.68,blue:0.38))}}.buttonStyle(.plain)
+                            Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor);Text(r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(dark ? Color(red:0.91,green:0.68,blue:0.38) : Color(red:0.55,green:0.32,blue:0.09))}}.buttonStyle(.plain)
                             Spacer()
-                            Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(Color(red:1,green:0.81,blue:0.41)).frame(width:48,height:48)}
+                            Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(dark ? Color(red:1,green:0.81,blue:0.41) : Color(red:0.65,green:0.39,blue:0.06)).frame(width:48,height:48)}
                         }.buttonStyle(.plain)
                         Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(geo.size.width-48,max(80, min(geo.size.height*0.34, geo.size.height-440)))).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7)
@@ -317,11 +322,11 @@ struct ContentView: View {
                         TimelineView(.periodic(from:.now,by:1)){ context in
                             let duration=max(0,(r.now?.end ?? 0)-(r.now?.start ?? 0))
                             let elapsed=min(duration,max(0,context.date.timeIntervalSince1970-(r.now?.start ?? 0)))
-                            VStack {ProgressView(value:elapsed,total:max(1,duration)).tint(.white);HStack{Text(time(elapsed));Spacer();Text(time(duration))}.font(.caption).foregroundStyle(.secondary)}
+                            VStack {ProgressView(value:elapsed,total:max(1,duration)).tint(Color.primary);HStack{Text(time(elapsed));Spacer();Text(time(duration))}.font(.caption).foregroundStyle(.secondary)}
                         }
                         HStack(spacing:32){
                             Button {r.step(-1)} label:{Image(systemName:"backward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
-                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "pause.fill":"play.fill").font(.system(size:30)).frame(width:76,height:76).background(.white).foregroundStyle(.black).clipShape(Circle())}
+                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "pause.fill":"play.fill").font(.system(size:30)).frame(width:76,height:76).background(dark ? Color.white : Color.black).foregroundStyle(dark ? Color.black : Color.white).clipShape(Circle())}
                             Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
                         }.buttonStyle(.plain).padding(.bottom,4)
                         Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");Text(sleepLabel)}.frame(maxWidth:.infinity).padding(10).contentShape(Rectangle()).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
@@ -349,10 +354,17 @@ struct ContentView: View {
                     }
             )
             .animation(playerDrag == 0 ? .spring(response: 0.32, dampingFraction: 0.86) : nil, value: playerDrag)
-        }.preferredColorScheme(.dark)
+        }
     }
     private var settingsView: some View {
         NavigationStack { Form {
+            Section("Appearance") {
+                Picker("Theme",selection:$appearance) {
+                    Text("Follow System").tag("system")
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                }
+            }
             TextField("Local URL",text:$r.local).textInputAutocapitalization(.never).autocorrectionDisabled()
             TextField("Remote URL",text:$r.remote).textInputAutocapitalization(.never).autocorrectionDisabled()
             TextField("Username",text:$r.user).textInputAutocapitalization(.never)
