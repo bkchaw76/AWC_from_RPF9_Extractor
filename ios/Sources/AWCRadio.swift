@@ -479,7 +479,7 @@ struct ContentView: View {
             let miniY = h - 72 - miniHeight/2
             let q = min(1,max(0,morph))
             let fullHeight = h + root.safeAreaInsets.top + root.safeAreaInsets.bottom
-            let fullY = (h + root.safeAreaInsets.bottom - root.safeAreaInsets.top)/2 + p*(h-72)
+            let fullY = (h + root.safeAreaInsets.bottom - root.safeAreaInsets.top)/2 + p*(h-72)*(1-q)
             let morphWidth = mix(w,w-40,q)
             let morphHeight = mix(fullHeight,miniHeight,q)
             let morphY = mix(fullY,miniY,q)
@@ -487,7 +487,7 @@ struct ContentView: View {
                 .frame(width:morphWidth,height:morphHeight)
                 .clipShape(RoundedRectangle(cornerRadius:mix(42,miniHeight/2,q),style:.continuous))
                 .position(x:w/2,y:morphY)
-                .opacity(Double(min(1,(1-q)*4)))
+                .opacity(q >= 0.999 ? 0 : 1)
                 .allowsHitTesting(false)
                 .zIndex(3)
             expandedPlayer(width:w,height:h,topInset:root.safeAreaInsets.top)
@@ -500,11 +500,11 @@ struct ContentView: View {
             let artSize = min(w-48,max(80,min(h*0.34,h-440)))
             let artTop: CGFloat = 68 + 2 * (h < 750 ? 8 : 14) + max(12,76-root.safeAreaInsets.top)
             let artProgress = min(1,max(0,morph))
-            let draggedArtY = artTop + artSize/2 + p*(h-72)
+            let draggedArtY = artTop + artSize/2 + p*(h-72)*(1-q)
             artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,40,artProgress))
                 .clipShape(RoundedRectangle(cornerRadius:mix(24,7,artProgress)))
                 .position(x:mix(w/2,56,artProgress),y:mix(draggedArtY,miniY,artProgress))
-                .opacity(Double(1-morph))
+                .opacity(q >= 0.999 ? 0 : 1)
                 .allowsHitTesting(false)
                 .zIndex(4)
         }
