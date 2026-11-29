@@ -361,7 +361,7 @@ struct ContentView: View {
                 .zIndex(1)
             artworkGradient
                 .frame(width:w,height:h + root.safeAreaInsets.top + root.safeAreaInsets.bottom)
-                .clipShape(RoundedRectangle(cornerRadius:38*p,style:.continuous))
+                .clipShape(RoundedRectangle(cornerRadius:mix(42,38,p),style:.continuous))
                 .position(x:w/2,y:(h + root.safeAreaInsets.bottom - root.safeAreaInsets.top)/2 + p*(h-miniHeight))
                 .opacity(Double(1 - max(0,(p-0.85)/0.15)))
                 .allowsHitTesting(false)
@@ -430,7 +430,7 @@ struct ContentView: View {
                     Spacer(minLength:0)
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 38 * collapse, style:.continuous))
+            .clipShape(RoundedRectangle(cornerRadius: mix(42,38,collapse), style:.continuous))
             .contentShape(Rectangle())
             .simultaneousGesture(
                 DragGesture(minimumDistance: 18, coordinateSpace: .global)
