@@ -500,7 +500,7 @@ struct ContentView: View {
                             }.buttonStyle(.plain)
                         }
                     }.padding(.bottom,160)
-                }
+                }.ignoresSafeArea(.container,edges:.bottom)
                 }
             }.padding(.horizontal,18).padding(.top,18)
         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
@@ -581,14 +581,14 @@ struct ContentView: View {
     private var nativeMiniPlayer: some View {
         HStack(spacing:12) {
             Button { if r.selected != nil { settle(true) } } label: {
-                HStack(spacing:12) {
+                playerSource(HStack(spacing:12) {
                     artwork(currentArtwork,size:40).clipShape(RoundedRectangle(cornerRadius:7))
                     VStack(alignment:.leading,spacing:3) {
                         Text(r.episode != nil && r.episodeLoading ? "Loading…" : (r.now?.isMusic == true ? (r.now?.displayTitle ?? r.selected?.name ?? "Choose a station") : (r.selected?.name ?? "Choose a station"))).font(.headline.weight(.semibold)).lineLimit(1)
                         Text(r.now?.isMusic == true ? (r.now?.displayArtist ?? r.selected?.name ?? "Live radio") : (r.now?.displayTitle ?? "Live radio")).font(.subheadline).foregroundStyle(Color.primary).lineLimit(1)
                     }
                     Spacer(minLength:0)
-                }.contentShape(Rectangle())
+                }.contentShape(Rectangle()))
             }.buttonStyle(.plain)
             Button { if r.playing { r.pause() } else { r.resume() } } label: {
                 Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:44,height:44)
@@ -600,19 +600,16 @@ struct ContentView: View {
             TabView(selection: Binding(get:{mainTab},set:{selectTab($0)})) {
                 ForEach(navNames.indices,id:\.self) { i in
                     mainContent(navNames[i])
-                        .ignoresSafeArea(.container, edges: .bottom)
                         .tabItem { Label(navNames[i],systemImage:navSymbols[i]) }
                         .tag(navNames[i])
                 }
             }
             .tabBarMinimizeBehavior(.never)
-            .tabViewBottomAccessory {
-                playerSource(nativeMiniPlayer.frame(height: 52))
-            }
+            .tabViewBottomAccessory { nativeMiniPlayer }
         } else {
             VStack(spacing:8) {
                 mainContent(mainTab)
-                playerSource(nativeMiniPlayer.modifier(MiniPlayerGlass())).padding(.horizontal,18)
+                nativeMiniPlayer.modifier(MiniPlayerGlass()).padding(.horizontal,18)
                 legacyBottomNavigation
             }
         }
