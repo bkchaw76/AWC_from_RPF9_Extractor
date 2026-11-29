@@ -351,14 +351,15 @@ struct ContentView: View {
                     }
             }
         }
-        .opacity(1 - playerProgress)
+        .opacity(expanded ? 0 : 1)
+        .animation(nil, value: expanded)
         .allowsHitTesting(!expanded)
     }
     private func playerOverlay(_ geo: GeometryProxy) -> some View {
         let p = min(1, max(0, playerProgress))
         let w = geo.size.width
         let h = geo.size.height
-        let source = miniFrame.isEmpty ? CGRect(x: 18, y: h - 130, width: w - 36, height: 56) : miniFrame
+        let source = miniFrame.isEmpty ? CGRect(x: 18, y: h - 130, width: w - 36, height: 56) : miniFrame.offsetBy(dx: 0, dy: geo.safeAreaInsets.top)
         let width = source.width + (w - source.width) * p
         let height = source.height + (h - source.height) * p
         let x = source.midX + (w / 2 - source.midX) * p
@@ -368,11 +369,9 @@ struct ContentView: View {
             expandedPlayer(width: w, height: h - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom, topInset: geo.safeAreaInsets.top)
                 .padding(.top, geo.safeAreaInsets.top)
                 .frame(width: w, height: h, alignment: .top)
-                .opacity(p * p)
-            nativeMiniPlayer
-                .frame(width: source.width, height: source.height)
-                .opacity(1 - p)
         }
+        .frame(width: w, height: h)
+        .scaleEffect(x: width / max(1, w), y: height / max(1, h))
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 28 * (1 - p) + 12 * sin(p * .pi), style: .continuous))
         .position(x: x, y: y)
@@ -657,7 +656,10 @@ struct ContentView: View {
                     .brightness(-0.16 * playerProgress)
                     .allowsHitTesting(!expanded)
                     .accessibilityHidden(expanded)
-                playerOverlay(geo)
+                GeometryReader { full in
+                    playerOverlay(full)
+                }
+                .ignoresSafeArea()
             }
             .coordinateSpace(name: "playerRoot")
         }
