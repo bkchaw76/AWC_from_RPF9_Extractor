@@ -328,18 +328,48 @@ struct ContentView: View {
     private func artwork(_ image:UIImage?,size:CGFloat) -> some View {
         Group { if let image { Image(uiImage:image).resizable().scaledToFit() } else { Image(systemName:"radio").font(.system(size:size*0.35)).foregroundStyle(.secondary) } }.frame(width:size,height:size)
     }
-    private func navTab(_ name:String,_ symbol:String) -> some View {
-        Button {
-            mainTab = name
-            if name == "Shows" { Task { await r.loadShows() } }
-        } label: {
-            VStack(spacing:4) {
-                Image(systemName:symbol).font(.system(size:23,weight:.medium))
-                Text(name).font(.caption.weight(.medium))
-            }.frame(maxWidth:.infinity).frame(height:52)
-                .foregroundStyle(mainTab == name ? coral : Color.primary)
-                .background(mainTab == name ? Color.primary.opacity(0.09) : Color.clear,in:Capsule())
-        }.buttonStyle(.plain).accessibilityAddTraits(mainTab == name ? .isSelected : [])
+    private let navNames = ["Radio","Shows","Favorites","Search"]
+    private let navSymbols = ["radio","mic.fill","star.fill","magnifyingglass"]
+    @State private var navDragX: CGFloat?
+    private func selectTab(_ name: String) {
+        let changed = mainTab != name
+        withAnimation(.spring(response:0.32,dampingFraction:0.82)) { mainTab = name; navDragX = nil }
+        if changed && name == "Shows" { Task { await r.loadShows() } }
+    }
+    private var bottomNavigation: some View {
+        GeometryReader { geo in
+            let cell = geo.size.width / 4
+            let index = navNames.firstIndex(of:mainTab) ?? 0
+            let center = navDragX ?? (CGFloat(index)+0.5)*cell
+            ZStack(alignment:.leading) {
+                Capsule().fill(Color.primary.opacity(0.12))
+                    .frame(width:cell,height:52)
+                    .modifier(RadioGlass(radius:26,tint:.clear))
+                    .position(x:center,y:26)
+                    .allowsHitTesting(false)
+                HStack(spacing:0) {
+                    ForEach(0..<4,id:\.self) { i in
+                        Button { selectTab(navNames[i]) } label: {
+                            VStack(spacing:4) {
+                                Image(systemName:navSymbols[i]).font(.system(size:23,weight:.medium))
+                                Text(navNames[i]).font(.caption.weight(.medium))
+                            }.frame(width:cell,height:52)
+                                .foregroundStyle(mainTab == navNames[i] ? coral : Color.primary)
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityAddTraits(mainTab == navNames[i] ? .isSelected : [])
+                    }
+                }
+            }.contentShape(Rectangle())
+                .coordinateSpace(name:"bottomNavigation")
+                .highPriorityGesture(DragGesture(minimumDistance:8,coordinateSpace:.named("bottomNavigation"))
+                    .onChanged { value in
+                        navDragX = min(geo.size.width-cell/2,max(cell/2,value.location.x))
+                    }
+                    .onEnded { value in
+                        let target = min(3,max(0,Int(value.location.x / max(1,cell))))
+                        selectTab(navNames[target])
+                    })
+        }.frame(height:52).padding(5).modifier(MiniPlayerGlass())
     }
     var body: some View {
         GeometryReader { root in
@@ -391,12 +421,7 @@ struct ContentView: View {
                 }.padding(.horizontal,16).padding(.vertical,9).opacity(Double(morph))
             }.padding(.horizontal,18).padding(.bottom,80).frame(maxHeight:.infinity,alignment:.bottom).allowsHitTesting(!expanded).zIndex(2)
             VStack {
-                HStack(spacing:2) {
-                    navTab("Radio","radio")
-                    navTab("Shows","mic.fill")
-                    navTab("Favorites","star.fill")
-                    navTab("Search","magnifyingglass")
-                }.padding(5).modifier(MiniPlayerGlass())
+                bottomNavigation
             }.padding(.horizontal,18).padding(.bottom,8).frame(maxHeight:.infinity,alignment:.bottom).opacity(Double(morph)).allowsHitTesting(!expanded).zIndex(2)
             let p = max(0,collapse)
             let w = root.size.width
