@@ -342,11 +342,13 @@ struct ContentView: View {
                 TabView(selection: Binding(get: { mainTab }, set: { selectTab($0) })) {
                     ForEach(navNames.indices,id:\.self) { i in
                         Color.clear
+                            .toolbarBackground(.hidden, for: .tabBar)
                             .tabItem { Label(navNames[i],systemImage:navSymbols[i]) }
                             .tag(navNames[i])
                     }
                 }
                 .tabBarMinimizeBehavior(.never)
+                .background(Color.clear)
                 .frame(height:72)
             } else {
                 legacyBottomNavigation
@@ -386,7 +388,7 @@ struct ContentView: View {
                         let target = min(3,max(0,Int(value.location.x / max(1,cell))))
                         selectTab(navNames[target])
                     })
-        }.frame(height:52).padding(5).modifier(MiniPlayerGlass())
+        }.frame(height:52).padding(5).modifier(MiniPlayerGlass()).padding(.horizontal,18).padding(.bottom,8)
     }
     var body: some View {
         GeometryReader { root in
@@ -412,7 +414,7 @@ struct ContentView: View {
                                     HStack { Image(systemName:"mic"); Text(episode.title); Spacer(); Text(time(episode.duration)).font(.caption).foregroundStyle(.secondary) }.padding(10)
                                 }
                             }
-                        }.frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,164)
+                        }.frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,180)
                     }
                 } else {
                 ScrollView {
@@ -436,15 +438,15 @@ struct ContentView: View {
                     }.buttonStyle(.plain)
                     Button { if r.playing {r.pause()} else {r.resume()} } label: {Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:54,height:54).foregroundStyle(Color.primary)}.buttonStyle(.plain)
                 }.padding(.horizontal,16).padding(.vertical,9).opacity(Double(morph))
-            }.padding(.horizontal,18).padding(.bottom,80).frame(maxHeight:.infinity,alignment:.bottom).allowsHitTesting(!expanded).zIndex(2)
+            }.padding(.horizontal,18).padding(.bottom,92).frame(maxHeight:.infinity,alignment:.bottom).allowsHitTesting(!expanded).zIndex(2)
             VStack {
                 bottomNavigation
-            }.padding(.horizontal,18).padding(.bottom,8).frame(maxHeight:.infinity,alignment:.bottom).opacity(Double(morph)).allowsHitTesting(!expanded).zIndex(2)
+            }.padding(.horizontal,0).padding(.bottom,0).frame(maxHeight:.infinity,alignment:.bottom).opacity(Double(morph)).allowsHitTesting(!expanded).zIndex(2)
             let p = max(0,collapse)
             let w = root.size.width
             let h = root.size.height
             let miniHeight: CGFloat = 72
-            let miniY = h - 80 - miniHeight/2
+            let miniY = h - 92 - miniHeight/2
             let panelWidth = mix(w,w-36,morph)
             let panelHeight = mix(h,miniHeight,morph)
             let panelY = mix(h/2+p*(h-miniHeight),miniY,morph)
