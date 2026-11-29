@@ -472,7 +472,7 @@ struct ContentView: View {
         ScrollView {
             VStack(alignment:.leading,spacing:12) {
                 HStack {
-                    Text("📻 VI Radio").font(.largeTitle.bold()).foregroundStyle(coral)
+                    Text("Radio").font(.largeTitle.bold()).foregroundStyle(.white)
                     Spacer()
                     Button { settings = true } label: {
                         Image(systemName:"gearshape").font(.system(size:22,weight:.medium)).foregroundStyle(Color.primary).frame(width:44,height:44).modifier(RadioGlass(radius:22,tint:.clear))
