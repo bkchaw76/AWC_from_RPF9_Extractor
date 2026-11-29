@@ -340,7 +340,7 @@ struct ContentView: View {
                 .background { artworkGradient.ignoresSafeArea() }
         }
         .preferredColorScheme(chosenScheme)
-        .tint(coral)
+        .tint(magenta)
         .alert("Stream health",isPresented:$diagnostics){Button("OK",role:.cancel){}} message:{Text(r.streamDiagnostics)}
         .confirmationDialog("Sleep timer",isPresented:$sleepMenu){ sleepOptions }
     }
@@ -360,14 +360,14 @@ struct ContentView: View {
         let remaining = max(0, Int(ceil(deadline.timeIntervalSince(now) / 60)))
         return "Sleep in \(remaining) min"
     }
-    private var coral: Color { dark ? Color(red:1,green:0.455,blue:0.345) : Color(red:0.77,green:0.22,blue:0.13) }
-    private var background: Color { dark ? Color(red:0.067,green:0.075,blue:0.106) : Color(red:0.96,green:0.96,blue:0.98) }
-    private var tile: Color { dark ? Color(red:0.129,green:0.149,blue:0.2) : .white }
-    private var selectedTile: Color { dark ? Color(red:0.216,green:0.188,blue:0.263) : Color(red:1,green:0.91,blue:0.88) }
-    @State private var artworkTint = Color(red:0.75,green:0.35,blue:0.49)
+    private var magenta: Color { dark ? Color(red:224.0/255,green:64.0/255,blue:176.0/255) : Color(red:0.68,green:0.13,blue:0.52) }
+    private var background: Color { dark ? Color(red:0.063,green:0.063,blue:0.078) : Color(red:0.96,green:0.96,blue:0.98) }
+    private var tile: Color { dark ? Color(red:0.125,green:0.125,blue:0.141) : .white }
+    private var selectedTile: Color { dark ? Color(red:0.22,green:0.12,blue:0.20) : Color(red:1,green:0.89,blue:0.96) }
+    @State private var artworkTint = Color(red:224.0/255,green:64.0/255,blue:176.0/255)
     private var currentArtwork: UIImage? { (r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]} }
     private func updateArtworkTint(_ image: UIImage?) {
-        let fallback = Color(red:0.75,green:0.35,blue:0.49)
+        let fallback = Color(red:224.0/255,green:64.0/255,blue:176.0/255)
         guard let cg = image?.cgImage else { artworkTint = fallback; return }
         let side = 24
         var pixels = [UInt8](repeating:0,count:side*side*4)
@@ -451,7 +451,7 @@ struct ContentView: View {
                                 Image(systemName:navSymbols[i]).font(.system(size:23,weight:.medium))
                                 Text(navNames[i]).font(.caption.weight(.medium))
                             }.frame(width:cell,height:52)
-                                .foregroundStyle(mainTab == navNames[i] ? coral : Color.primary)
+                                .foregroundStyle(mainTab == navNames[i] ? magenta : Color.primary)
                                 .contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityAddTraits(mainTab == navNames[i] ? .isSelected : [])
                     }
@@ -486,7 +486,7 @@ struct ContentView: View {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
                         ForEach(r.stations.filter{ (section != "Favorites" || r.favorites.contains($0.name)) && (section != "Search" || search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
                             Button { r.play(s) } label: {
-                                VStack(spacing:9) { artwork(r.logos[s.name],size:90);Text(s.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.center) }.frame(maxWidth:.infinity).frame(height:150).background(r.selected?.name == s.name ? selectedTile : tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(r.selected?.name == s.name ? coral : Color.primary.opacity(0.12)))
+                                VStack(spacing:9) { artwork(r.logos[s.name],size:90);Text(s.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.center) }.frame(maxWidth:.infinity).frame(height:150).background(r.selected?.name == s.name ? selectedTile : tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(r.selected?.name == s.name ? magenta : Color.primary.opacity(0.12)))
                             }.buttonStyle(.plain)
                         }
                     }.padding(.bottom,160)
@@ -539,7 +539,7 @@ struct ContentView: View {
                     .monospacedDigit()
             }.font(.subheadline.weight(.semibold))
             .padding(.horizontal,featured ? 26 : 14).padding(.vertical,featured ? 14 : 8)
-            .foregroundStyle(featured ? background : coral)
+            .foregroundStyle(featured ? background : magenta)
             .background(featured ? Color.primary : tile,in:Capsule())
         }.buttonStyle(.plain)
     }
@@ -636,7 +636,7 @@ struct ContentView: View {
     }
     var body: some View {
         popupNavigation
-        .preferredColorScheme(chosenScheme).tint(coral)
+        .preferredColorScheme(chosenScheme).tint(magenta)
         .onAppear { updateArtworkTint(currentArtwork) }
         .onChange(of:currentArtwork) { image in updateArtworkTint(image) }
         .task { await r.connect() }
