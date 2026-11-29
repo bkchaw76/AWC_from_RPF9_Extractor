@@ -1,0 +1,12 @@
+services:
+  score-extractor:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    command: ["python", "/app/extractor/score_batch.py"]
+    volumes:
+      - /mnt/nas-downloads/GTA6:/game:ro
+      - /mnt/nas-downloads/GTA6/Score:/score
+      - ./score-cache:/cache
+    cpus: 2.0
+    restart: "no"
