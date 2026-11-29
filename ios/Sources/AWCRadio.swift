@@ -455,7 +455,7 @@ struct ContentView: View {
                 }
             }
             .tabBarMinimizeBehavior(.never)
-            .tabViewBottomAccessory { nativeMiniPlayer.opacity(Double(morph)) }
+            .tabViewBottomAccessory { nativeMiniPlayer.opacity(Double(max(min(1,collapse),morph))) }
         } else {
             VStack(spacing:8) {
                 mainContent(mainTab)
