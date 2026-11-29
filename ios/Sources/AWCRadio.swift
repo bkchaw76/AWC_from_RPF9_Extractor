@@ -342,9 +342,9 @@ struct ContentView: View {
             let index = navNames.firstIndex(of:mainTab) ?? 0
             let center = navDragX ?? (CGFloat(index)+0.5)*cell
             ZStack(alignment:.leading) {
-                Capsule().fill(Color.primary.opacity(0.12))
+                Color.clear
                     .frame(width:cell,height:52)
-                    .modifier(RadioGlass(radius:26,tint:.clear))
+                    .modifier(MiniPlayerGlass())
                     .position(x:center,y:26)
                     .allowsHitTesting(false)
                 HStack(spacing:0) {
