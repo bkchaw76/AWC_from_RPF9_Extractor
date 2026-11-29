@@ -434,8 +434,8 @@ struct ContentView: View {
                 HStack(spacing:12) {
                     artwork(currentArtwork,size:40).clipShape(RoundedRectangle(cornerRadius:7))
                     VStack(alignment:.leading,spacing:3) {
-                        Text(r.now?.displayTitle ?? r.selected?.name ?? "Choose a station").font(.headline.weight(.semibold)).lineLimit(1)
-                        Text(r.now?.displayArtist ?? r.selected?.name ?? "Live radio").font(.subheadline).foregroundStyle(Color.primary).lineLimit(1)
+                        Text(r.now?.isMusic == true ? (r.now?.displayTitle ?? r.selected?.name ?? "Choose a station") : (r.selected?.name ?? "Choose a station")).font(.headline.weight(.semibold)).lineLimit(1)
+                        Text(r.now?.isMusic == true ? (r.now?.displayArtist ?? r.selected?.name ?? "Live radio") : (r.now?.displayTitle ?? "Live radio")).font(.subheadline).foregroundStyle(Color.primary).lineLimit(1)
                     }
                     Spacer(minLength:0)
                 }.contentShape(Rectangle())
