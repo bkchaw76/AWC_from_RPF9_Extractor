@@ -515,9 +515,21 @@ struct ContentView: View {
             let morphWidth = mix(w,miniFrame.width > 0 ? miniFrame.width : w-40,q)
             let morphHeight = mix(fullHeight,miniHeight,q)
             let morphY = mix(fullY,miniY,q)
-            artworkGradient
+            ZStack {
+                if #available(iOS 26.0, *) {
+                    Color.clear
+                        .glassEffect(.clear, in: RoundedRectangle(cornerRadius:mix(42,miniHeight/2,q),style:.continuous))
+                        .opacity(Double(q))
+                } else {
+                    RoundedRectangle(cornerRadius:mix(42,miniHeight/2,q),style:.continuous)
+                        .fill(.ultraThinMaterial)
+                        .opacity(Double(q))
+                }
+                artworkGradient
+                    .clipShape(RoundedRectangle(cornerRadius:mix(42,miniHeight/2,q),style:.continuous))
+                    .opacity(Double(1-q))
+            }
                 .frame(width:morphWidth,height:morphHeight)
-                .clipShape(RoundedRectangle(cornerRadius:mix(42,miniHeight/2,q),style:.continuous))
                 .position(x:mix(w/2,miniX,q),y:morphY)
                 .opacity(transitionVisible ? 1 : 0)
                 .allowsHitTesting(false)
