@@ -492,11 +492,20 @@ struct ContentView: View {
                     if let show = selectedShow { showDetail(show) } else { showGrid }
                 } else {
                 ScrollView {
-                    LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
-                        ForEach(r.stations.filter{ (section != "Favorites" || r.favorites.contains($0.name)) && (section != "Search" || search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
+                    let stations = r.stations.filter { (section != "Favorites" || r.favorites.contains($0.name)) && (section != "Search" || search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }
+                    Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+                        ForEach(Array(stride(from: 0, to: stations.count, by: 2)), id: \.self) { index in
+                            GridRow {
+                                ForEach(Array(stations[index..<min(index + 2, stations.count)])) { s in
                             Button { r.play(s) } label: {
                                 VStack(spacing:9) { artwork(r.logos[s.name],size:90);Text(s.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.center) }.frame(maxWidth:.infinity).frame(height:150).background(r.selected?.name == s.name ? selectedTile : tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(r.selected?.name == s.name ? coral : Color.primary.opacity(0.12)))
                             }.buttonStyle(.plain)
+
+                                }
+                                if index + 1 == stations.count {
+                                    Color.clear.frame(maxWidth: .infinity).frame(height: 150).accessibilityHidden(true)
+                                }
+                            }
                         }
                     }.padding(.bottom,160)
                 }.ignoresSafeArea(.container,edges:.bottom)
