@@ -677,8 +677,8 @@ struct ContentView: View {
                             Text(r.now?.displayArtist ?? "").font(.system(size:16,weight:.regular)).foregroundStyle(.secondary).lineLimit(1)
                         }
                         TimelineView(.periodic(from:.now,by:1)){ context in
-                            let duration=max(0,(r.now?.end ?? 0)-(r.now?.start ?? 0))
-                            let elapsed=min(duration,max(0,context.date.timeIntervalSince1970-(r.now?.start ?? 0)))
+                            let duration = max(0, r.episode?.duration ?? ((r.now?.end ?? 0) - (r.now?.start ?? 0)))
+                            let elapsed = min(duration, max(0, r.episode != nil ? r.episodePosition : context.date.timeIntervalSince1970 - (r.now?.start ?? 0)))
                             VStack {ProgressView(value:elapsed,total:max(1,duration)).tint(Color.primary);HStack{Text(time(elapsed));Spacer();Text(time(duration))}.font(.caption).foregroundStyle(.secondary)}
                         }
                         HStack(spacing:32){
