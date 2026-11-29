@@ -396,7 +396,7 @@ struct ContentView: View {
                     navTab("Shows","mic.fill")
                     navTab("Favorites","star.fill")
                     navTab("Search","magnifyingglass")
-                }.padding(5).modifier(RadioGlass(radius:32,tint:.clear))
+                }.padding(5).modifier(MiniPlayerGlass())
             }.padding(.horizontal,18).padding(.bottom,8).frame(maxHeight:.infinity,alignment:.bottom).opacity(Double(morph)).allowsHitTesting(!expanded).zIndex(2)
             let p = max(0,collapse)
             let w = root.size.width
