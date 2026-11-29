@@ -475,6 +475,8 @@ struct ContentView: View {
             }.padding(.horizontal,18).padding(.top,18)
         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
         .background(background.ignoresSafeArea())
+        .scaleEffect(0.94 + 0.06 * max(min(1,collapse),morph))
+        .brightness(-0.18 * Double(1-max(min(1,collapse),morph)))
     }
     private var nativeMiniPlayer: some View {
         HStack(spacing:12) {
@@ -519,8 +521,6 @@ struct ContentView: View {
         ZStack {
             background.ignoresSafeArea()
             mainNavigation
-                .scaleEffect(0.94 + 0.06 * max(min(1,collapse),morph))
-                .brightness(-0.18 * Double(1-max(min(1,collapse),morph)))
                 .allowsHitTesting(!expanded)
             let p = max(0,collapse)
             let w = root.size.width
