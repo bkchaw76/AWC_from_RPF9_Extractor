@@ -259,49 +259,31 @@ struct ContentView: View {
     @State private var settings = false
     @State private var mainTab = "Radio"
     @State private var expanded = false
-    @State private var collapse: CGFloat = 1
-    @State private var morph: CGFloat = 1
-    @State private var dragStart: CGFloat? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var miniFrame: CGRect = .zero
-    @State private var miniArtFrame: CGRect = .zero
-    @State private var transitionVisible = false
-    @State private var transitionID = UUID()
-    private func transitionMetadataOpacity(_ progress: CGFloat) -> Double {
-        let fadeIn: CGFloat = max(0, (progress - 0.45) / 0.55)
-        let fadeOut: CGFloat = min(1, max(0, (1 - progress) * 8))
-        return Double(fadeIn * fadeOut)
+    @Namespace private var playerTransition
+    private func settle(_ open: Bool) { expanded = open }
+    @ViewBuilder private func playerSource<V: View>(_ view: V) -> some View {
+        if #available(iOS 18.0, *) {
+            view.matchedTransitionSource(id: "radioPlayer", in: playerTransition)
+        } else { view }
     }
-    private func settle(_ open: Bool) {
-        let token = UUID()
-        transitionID = token
-        transitionVisible = true
-        if !open {
-            if #available(iOS 17.0, *) {
-            withAnimation(reduceMotion ? .easeInOut(duration:0.18) : .spring(response:0.42,dampingFraction:0.86), completionCriteria:.removed) {
-                expanded = false
-                morph = 1
-            } completion: {
-                guard transitionID == token else { return }
-                var tx = Transaction(animation:nil); tx.disablesAnimations = true
-                withTransaction(tx) { transitionVisible = false; collapse = 1 }
-            }
-            } else {
-                withAnimation(.easeInOut(duration:0.42)) { expanded = false; morph = 1 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
-                    guard transitionID == token else { return }
-                    transitionVisible = false; collapse = 1
-                }
-            }
-            return
-        }
-        withAnimation(reduceMotion ? .easeInOut(duration:0.18) : .spring(response:0.42,dampingFraction:0.86)) {
-            expanded = open
-            collapse = open ? 0 : 1
-            morph = open ? 0 : 1
-        }
+    @ViewBuilder private var playerCover: some View {
+        if #available(iOS 18.0, *) {
+            playerScreen.navigationTransition(.zoom(sourceID: "radioPlayer", in: playerTransition))
+        } else { playerScreen }
     }
-    private func mix(_ a: CGFloat,_ b: CGFloat,_ p: CGFloat) -> CGFloat { a+(b-a)*p }
+    private var playerScreen: some View {
+        GeometryReader { geo in
+            expandedPlayer(width: geo.size.width, height: geo.size.height, topInset: geo.safeAreaInsets.top)
+                .background { artworkGradient.ignoresSafeArea() }
+        }
+        .preferredColorScheme(chosenScheme)
+        .tint(coral)
+        .alert("Stream health",isPresented:$diagnostics){Button("OK",role:.cancel){}} message:{Text(r.streamDiagnostics)}
+        .confirmationDialog("Sleep timer",isPresented:$sleepMenu){ sleepOptions }
+    }
+    @ViewBuilder private var sleepOptions: some View {
+        ForEach([0,15,30,60,90],id:\.self){minutes in Button(minutes==0 ? "Off":"\(minutes) minutes"){sleepTask?.cancel();sleepDeadline=nil;if minutes>0 {sleepDeadline=Date().addingTimeInterval(Double(minutes)*60);sleepTask=Task {try? await Task.sleep(nanoseconds:UInt64(minutes)*60_000_000_000);if !Task.isCancelled {r.pause();sleepDeadline=nil}}}}}
+    }
     @State private var search = ""
     @State private var sleepMenu = false
     @State private var diagnostics = false
@@ -464,7 +446,6 @@ struct ContentView: View {
             Button { if r.selected != nil { settle(true) } } label: {
                 HStack(spacing:12) {
                     artwork(currentArtwork,size:40).clipShape(RoundedRectangle(cornerRadius:7))
-                        .onGeometryChange(for:CGRect.self) { $0.frame(in:.global) } action: { miniArtFrame = $0 }
                     VStack(alignment:.leading,spacing:3) {
                         Text(r.now?.isMusic == true ? (r.now?.displayTitle ?? r.selected?.name ?? "Choose a station") : (r.selected?.name ?? "Choose a station")).font(.headline.weight(.semibold)).lineLimit(1)
                         Text(r.now?.isMusic == true ? (r.now?.displayArtist ?? r.selected?.name ?? "Live radio") : (r.now?.displayTitle ?? "Live radio")).font(.subheadline).foregroundStyle(Color.primary).lineLimit(1)
@@ -476,7 +457,6 @@ struct ContentView: View {
                 Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:44,height:44)
             }.buttonStyle(.plain)
         }.padding(.horizontal,16).padding(.vertical,4)
-            .onGeometryChange(for:CGRect.self) { $0.frame(in:.global) } action: { miniFrame = $0 }
     }
     @ViewBuilder private var mainNavigation: some View {
         if #available(iOS 26.0, *) {
@@ -488,100 +468,25 @@ struct ContentView: View {
                 }
             }
             .tabBarMinimizeBehavior(.never)
-            .tabViewBottomAccessory { nativeMiniPlayer.opacity(1) }
+            .tabViewBottomAccessory { playerSource(nativeMiniPlayer) }
         } else {
             VStack(spacing:8) {
                 mainContent(mainTab)
-                nativeMiniPlayer.modifier(MiniPlayerGlass()).padding(.horizontal,18)
+                playerSource(nativeMiniPlayer.modifier(MiniPlayerGlass())).padding(.horizontal,18)
                 legacyBottomNavigation
             }
         }
     }
     var body: some View {
-        GeometryReader { root in
-        ZStack {
-            background.ignoresSafeArea()
-            mainNavigation
-                .scaleEffect(0.94 + 0.06 * max(min(1,collapse),morph))
-                .brightness(-0.18 * Double(1-max(min(1,collapse),morph)))
-                .allowsHitTesting(!expanded)
-            let p = max(0,collapse)
-            let w = root.size.width
-            let h = root.size.height
-            let rootOrigin = root.frame(in:.global).origin
-            let targetFrame = miniFrame.offsetBy(dx:-rootOrigin.x,dy:-rootOrigin.y)
-            let targetArtFrame = miniArtFrame.offsetBy(dx:-rootOrigin.x,dy:-rootOrigin.y)
-            let miniHeight: CGFloat = miniFrame.height > 0 ? miniFrame.height : 48
-            let miniY = miniFrame.height > 0 ? targetFrame.midY : h - 72 - miniHeight/2
-            let miniX = miniFrame.width > 0 ? targetFrame.midX : w/2
-            let q = min(1,max(0,morph))
-            let fullHeight = h + root.safeAreaInsets.top + root.safeAreaInsets.bottom
-            let fullY = (h + root.safeAreaInsets.bottom - root.safeAreaInsets.top)/2 + p*(h-72)
-            let morphWidth = mix(w,miniFrame.width > 0 ? miniFrame.width : w-40,q)
-            let morphHeight = mix(fullHeight,miniHeight,q)
-            let morphY = mix(fullY,miniY,q)
-            ZStack {
-                if #available(iOS 26.0, *) {
-                    Color.clear
-                        .glassEffect(.clear, in: RoundedRectangle(cornerRadius:mix(42,miniHeight/2,q),style:.continuous))
-                        .opacity(Double(q))
-                } else {
-                    RoundedRectangle(cornerRadius:mix(42,miniHeight/2,q),style:.continuous)
-                        .fill(.ultraThinMaterial)
-                        .opacity(Double(q))
-                }
-                artworkGradient
-                    .clipShape(RoundedRectangle(cornerRadius:mix(42,miniHeight/2,q),style:.continuous))
-                    .opacity(Double(1-q))
-            }
-                .frame(width:morphWidth,height:morphHeight)
-                .position(x:mix(w/2,miniX,q),y:morphY)
-                .opacity(transitionVisible ? 1 : 0)
-                .allowsHitTesting(false)
-                .zIndex(3)
-            expandedPlayer(width:w,height:h,topInset:root.safeAreaInsets.top)
-                .frame(width:w,height:h)
-                .scaleEffect(mix(1,0.82,q),anchor:.center)
-                .opacity(Double(max(0,1-q*1.6)))
-                .position(x:mix(w/2,miniX,q),y:mix(h/2+p*(h-72),miniY,q))
-                .allowsHitTesting(expanded)
-                .accessibilityHidden(!expanded)
-                .zIndex(3)
-            HStack(spacing:12) {
-                Color.clear.frame(width:40,height:40)
-                VStack(alignment:.leading,spacing:3) {
-                    Text(r.now?.isMusic == true ? (r.now?.displayTitle ?? r.selected?.name ?? "") : (r.selected?.name ?? "")).font(.headline.weight(.semibold)).lineLimit(1)
-                    Text(r.now?.isMusic == true ? (r.now?.displayArtist ?? r.selected?.name ?? "") : (r.now?.displayTitle ?? "Live radio")).font(.subheadline).lineLimit(1)
-                }
-                Spacer(minLength:0)
-                Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:44,height:44)
-            }
-            .padding(.horizontal,16)
-            .frame(width:max(1,morphWidth),height:miniHeight)
-            .position(x:mix(w/2,miniX,q),y:morphY)
-            .opacity(transitionVisible ? transitionMetadataOpacity(q) : 0)
-            .allowsHitTesting(false)
-            .zIndex(4)
-            let artSize = min(w-48,max(80,min(h*0.34,h-440)))
-            let artTop: CGFloat = 68 + 2 * (h < 750 ? 8 : 14) + max(12,76-root.safeAreaInsets.top)
-            let artProgress = min(1,max(0,morph))
-            let draggedArtY = artTop + artSize/2 + p*(h-72)
-            artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,40,artProgress))
-                .clipShape(RoundedRectangle(cornerRadius:mix(24,7,artProgress)))
-                .position(x:mix(w/2,miniArtFrame.width > 0 ? targetArtFrame.midX : 56,artProgress),y:mix(draggedArtY,miniArtFrame.height > 0 ? targetArtFrame.midY : miniY,artProgress))
-                .opacity(transitionVisible ? 1 : 0)
-                .allowsHitTesting(false)
-                .zIndex(4)
-        }.coordinateSpace(name:"playerRoot")
-        }
+        mainNavigation
+        .fullScreenCover(isPresented: $expanded) { playerCover }
         .preferredColorScheme(chosenScheme).tint(coral)
         .onAppear { updateArtworkTint(currentArtwork) }
         .onChange(of:currentArtwork) { image in updateArtworkTint(image) }
         .task { await r.connect() }
         .task { while !Task.isCancelled { r.checkHealth();try? await Task.sleep(nanoseconds:1_000_000_000) } }
         .sheet(isPresented:$settings){settingsView}
-        .alert("Stream health",isPresented:$diagnostics){Button("OK",role:.cancel){}} message:{Text(r.streamDiagnostics)}
-        .confirmationDialog("Sleep timer",isPresented:$sleepMenu){ForEach([0,15,30,60,90],id:\.self){minutes in Button(minutes==0 ? "Off":"\(minutes) minutes"){sleepTask?.cancel();sleepDeadline=nil;if minutes>0 {sleepDeadline=Date().addingTimeInterval(Double(minutes)*60);sleepTask=Task {try? await Task.sleep(nanoseconds:UInt64(minutes)*60_000_000_000);if !Task.isCancelled {r.pause();sleepDeadline=nil}}}}}}
+
     }
     private func time(_ seconds:Double)->String { let n=Int(max(0,min(seconds,864000)));return String(format:"%d:%02d",n/60,n%60) }
     private func expandedPlayer(width:CGFloat,height:CGFloat,topInset:CGFloat) -> some View {
@@ -590,7 +495,7 @@ struct ContentView: View {
             ZStack {
                 Color.clear
                 VStack(spacing: spacing) {
-                    Capsule().fill(Color.primary.opacity(0.42)).frame(width:36,height:4).padding(.top,max(12, 76 - topInset)).accessibilityHidden(true)
+                    Button { settle(false) } label: { Capsule().fill(Color.primary.opacity(0.42)).frame(width:36,height:4).frame(height:24) }.buttonStyle(.plain).accessibilityLabel("Close player").padding(.top,8)
                     VStack(spacing: height < 750 ? 8 : 14) {
                         HStack {
                             Color.clear.frame(width:48,height:48).accessibilityHidden(true)
@@ -599,7 +504,7 @@ struct ContentView: View {
                             Spacer()
                             Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(dark ? Color(red:1,green:0.81,blue:0.41) : Color(red:0.65,green:0.39,blue:0.06)).frame(width:48,height:48)}
                         }.buttonStyle(.plain)
-                        Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(width-48,max(80, min(height*0.34, height-440)))).clipShape(RoundedRectangle(cornerRadius:24)).opacity(0)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
+                        Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(width-48,max(80, min(height*0.34, height-440)))).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7)
                         VStack(spacing: 3) {
                             Text(r.now?.displayTitle ?? "").font(.system(size:26,weight:.bold)).bold().multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
@@ -622,25 +527,7 @@ struct ContentView: View {
                     Spacer(minLength:0)
                 }.frame(width:width,height:height,alignment:.top)
             }
-            .clipShape(RoundedRectangle(cornerRadius: mix(42,38,collapse), style:.continuous))
-            .contentShape(Rectangle())
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 18, coordinateSpace: .global)
-                    .onChanged { value in
-                        guard expanded, abs(value.translation.height) > abs(value.translation.width) else { return }
-                        if dragStart == nil { dragStart = collapse }
-                        var transaction = Transaction(animation:nil)
-                        transaction.disablesAnimations = true
-                        withTransaction(transaction) {
-                            collapse = min(height / max(1,height-72),max(0,(dragStart ?? 0) + value.translation.height / max(1,height-72)))
-                        }
-                    }
-                    .onEnded { value in
-                        guard dragStart != nil else { return }
-                        dragStart = nil
-                        settle(!(value.translation.height > height * 0.5))
-                    }
-            )
+
         }
     }
     private var settingsView: some View {
