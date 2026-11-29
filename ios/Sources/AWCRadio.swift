@@ -613,7 +613,7 @@ struct ContentView: View {
                         .tag(navNames[i])
                 }
             }
-            .tabBarMinimizeBehavior(.never)
+            .tabBarMinimizeBehavior(.onScrollDown)
             .tabViewBottomAccessory { playerSource(nativeMiniPlayer) }
         } else {
             VStack(spacing:8) {
