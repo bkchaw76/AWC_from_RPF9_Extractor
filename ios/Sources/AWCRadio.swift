@@ -602,22 +602,40 @@ struct ContentView: View {
             }
         }
     }
-    var body: some View {
-        mainNavigation
-        .popup(isBarPresented: .constant(true), isPopupOpen: $expanded) {
-            playerScreen
-                .popupTitle(r.now?.isMusic == true ? (r.now?.displayTitle ?? r.selected?.name ?? "Choose a station") : (r.selected?.name ?? "Choose a station"), subtitle: r.now?.isMusic == true ? (r.now?.displayArtist ?? "Live radio") : (r.now?.displayTitle ?? "Live radio"))
-                .popupImage(currentArtwork.map { Image(uiImage: $0) } ?? Image(systemName: "radio"))
-                .popupBarButtons {
-                    ToolbarItemGroup(placement: .popupBar) {
-                        Button { if r.playing { r.pause() } else { r.resume() } } label: {
-                            Image(systemName: r.playing ? "pause.fill" : "play.fill")
-                        }
+    private var popupTitleText: String {
+        if r.now?.isMusic == true { return r.now?.displayTitle ?? r.selected?.name ?? "Choose a station" }
+        return r.selected?.name ?? "Choose a station"
+    }
+    private var popupSubtitleText: String {
+        if r.now?.isMusic == true { return r.now?.displayArtist ?? "Live radio" }
+        return r.now?.displayTitle ?? "Live radio"
+    }
+    private var popupArtwork: Image {
+        if let image = currentArtwork { return Image(uiImage: image) }
+        return Image(systemName: "radio")
+    }
+    private var popupContent: some View {
+        playerScreen
+            .popupTitle(popupTitleText, subtitle: popupSubtitleText)
+            .popupImage(popupArtwork)
+            .popupBarButtons {
+                ToolbarItemGroup(placement: .popupBar) {
+                    Button { if r.playing { r.pause() } else { r.resume() } } label: {
+                        Image(systemName: r.playing ? "pause.fill" : "play.fill")
                     }
                 }
-        }
-        .popupInteractionStyle(.automatic)
-        .popupCloseButtonStyle(.none)
+            }
+    }
+    private var popupNavigation: some View {
+        mainNavigation
+            .popup(isBarPresented: .constant(true), isPopupOpen: $expanded) {
+                popupContent
+            }
+            .popupInteractionStyle(.automatic)
+            .popupCloseButtonStyle(.none)
+    }
+    var body: some View {
+        popupNavigation
         .preferredColorScheme(chosenScheme).tint(coral)
         .onAppear { updateArtworkTint(currentArtwork) }
         .onChange(of:currentArtwork) { image in updateArtworkTint(image) }
