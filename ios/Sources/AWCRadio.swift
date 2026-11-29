@@ -459,7 +459,7 @@ struct ContentView: View {
             Button { if r.selected != nil { settle(true) } } label: {
                 HStack(spacing:12) {
                     artwork(currentArtwork,size:40).clipShape(RoundedRectangle(cornerRadius:7))
-                        .onGeometryChange(for:CGRect.self) { $0.frame(in:.named("playerRoot")) } action: { miniArtFrame = $0 }
+                        .onGeometryChange(for:CGRect.self) { $0.frame(in:.global) } action: { miniArtFrame = $0 }
                     VStack(alignment:.leading,spacing:3) {
                         Text(r.now?.isMusic == true ? (r.now?.displayTitle ?? r.selected?.name ?? "Choose a station") : (r.selected?.name ?? "Choose a station")).font(.headline.weight(.semibold)).lineLimit(1)
                         Text(r.now?.isMusic == true ? (r.now?.displayArtist ?? r.selected?.name ?? "Live radio") : (r.now?.displayTitle ?? "Live radio")).font(.subheadline).foregroundStyle(Color.primary).lineLimit(1)
@@ -471,7 +471,7 @@ struct ContentView: View {
                 Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:44,height:44)
             }.buttonStyle(.plain)
         }.padding(.horizontal,16).padding(.vertical,4)
-            .onGeometryChange(for:CGRect.self) { $0.frame(in:.named("playerRoot")) } action: { miniFrame = $0 }
+            .onGeometryChange(for:CGRect.self) { $0.frame(in:.global) } action: { miniFrame = $0 }
     }
     @ViewBuilder private var mainNavigation: some View {
         if #available(iOS 26.0, *) {
@@ -503,9 +503,12 @@ struct ContentView: View {
             let p = max(0,collapse)
             let w = root.size.width
             let h = root.size.height
+            let rootOrigin = root.frame(in:.global).origin
+            let targetFrame = miniFrame.offsetBy(dx:-rootOrigin.x,dy:-rootOrigin.y)
+            let targetArtFrame = miniArtFrame.offsetBy(dx:-rootOrigin.x,dy:-rootOrigin.y)
             let miniHeight: CGFloat = miniFrame.height > 0 ? miniFrame.height : 48
-            let miniY = miniFrame.height > 0 ? miniFrame.midY : h - 72 - miniHeight/2
-            let miniX = miniFrame.width > 0 ? miniFrame.midX : w/2
+            let miniY = miniFrame.height > 0 ? targetFrame.midY : h - 72 - miniHeight/2
+            let miniX = miniFrame.width > 0 ? targetFrame.midX : w/2
             let q = min(1,max(0,morph))
             let fullHeight = h + root.safeAreaInsets.top + root.safeAreaInsets.bottom
             let fullY = (h + root.safeAreaInsets.bottom - root.safeAreaInsets.top)/2 + p*(h-72)
@@ -548,7 +551,7 @@ struct ContentView: View {
             let draggedArtY = artTop + artSize/2 + p*(h-72)
             artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,40,artProgress))
                 .clipShape(RoundedRectangle(cornerRadius:mix(24,7,artProgress)))
-                .position(x:mix(w/2,miniArtFrame.width > 0 ? miniArtFrame.midX : 56,artProgress),y:mix(draggedArtY,miniArtFrame.height > 0 ? miniArtFrame.midY : miniY,artProgress))
+                .position(x:mix(w/2,miniArtFrame.width > 0 ? targetArtFrame.midX : 56,artProgress),y:mix(draggedArtY,miniArtFrame.height > 0 ? targetArtFrame.midY : miniY,artProgress))
                 .opacity(transitionVisible ? 1 : 0)
                 .allowsHitTesting(false)
                 .zIndex(4)
