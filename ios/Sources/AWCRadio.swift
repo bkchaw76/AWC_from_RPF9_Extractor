@@ -483,7 +483,13 @@ struct ContentView: View {
         return Button { toggleEpisode(show,ep) } label: {
             HStack(spacing:8) {
                 if active && r.episodeLoading { ProgressView().controlSize(.mini) }
-                else if active && r.playing { Image(systemName:"waveform").symbolEffect(.variableColor.iterative,options:.repeating) }
+                else if active && r.playing {
+                    if #available(iOS 17.0, *) {
+                        Image(systemName:"waveform").symbolEffect(.variableColor.iterative,options:.repeating)
+                    } else {
+                        Image(systemName:"waveform")
+                    }
+                }
                 else { Image(systemName:"play.fill") }
                 if active {
                     ProgressView(value:min(1,r.episodePosition / max(1,ep.duration))).frame(width:featured ? 84 : 44)
