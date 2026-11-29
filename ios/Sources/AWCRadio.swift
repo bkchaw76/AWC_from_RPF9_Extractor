@@ -639,7 +639,11 @@ struct ContentView: View {
                             Spacer()
                             Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor);Text(r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(dark ? Color(red:0.91,green:0.68,blue:0.38) : Color(red:0.55,green:0.32,blue:0.09))}}.buttonStyle(.plain)
                             Spacer()
-                            Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(dark ? Color(red:1,green:0.81,blue:0.41) : Color(red:0.65,green:0.39,blue:0.06)).frame(width:48,height:48)}
+                            if r.episode == nil {
+                                Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(dark ? Color(red:1,green:0.81,blue:0.41) : Color(red:0.65,green:0.39,blue:0.06)).frame(width:48,height:48)}
+                            } else {
+                                Color.clear.frame(width:48,height:48).accessibilityHidden(true)
+                            }
                         }.buttonStyle(.plain)
                         Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(width-48,max(80, min(height*0.34, height-440)))).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7)
