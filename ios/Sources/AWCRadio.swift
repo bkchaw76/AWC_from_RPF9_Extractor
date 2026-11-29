@@ -584,7 +584,7 @@ struct ContentView: View {
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             Button { if r.playing { r.pause() } else { r.resume() } } label: {
-                Image(systemName:r.playing ? "pause.fill":"play.fill").foregroundStyle(.white).font(.title2).frame(width:44,height:44)
+                Image(systemName:r.playing ? "stop.fill":"play.fill").foregroundStyle(.white).font(.title2).frame(width:44,height:44)
             }.buttonStyle(.plain)
         }.padding(.horizontal,16).padding(.vertical,4)
     }
@@ -624,7 +624,7 @@ struct ContentView: View {
             .popupBarButtons {
                 ToolbarItemGroup(placement: .popupBar) {
                     Button { if r.playing { r.pause() } else { r.resume() } } label: {
-                        Image(systemName: r.playing ? "pause.fill" : "play.fill").foregroundStyle(.white).tint(.white)
+                        Image(systemName: r.playing ? "stop.fill" : "play.fill").foregroundStyle(.white).tint(.white)
                     }
                 }
             }
