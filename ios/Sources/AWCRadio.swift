@@ -450,7 +450,7 @@ struct ContentView: View {
                     .onEnded { value in
                         guard dragStart != nil else { return }
                         dragStart = nil
-                        settle(!(collapse > 0.23 || value.predictedEndTranslation.height > height * 0.42))
+                        settle(!(collapse > 0.35 || value.predictedEndTranslation.height > height * 0.42))
                     }
             )
         }
