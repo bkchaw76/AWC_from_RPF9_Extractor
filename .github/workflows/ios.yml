@@ -18,12 +18,11 @@ jobs:
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
-      - name: Generate app icon from main
+      - name: Generate app icon from branch artwork
         run: |
-          git fetch origin main
-          git show FETCH_HEAD:icon.jpg > /tmp/vi-icon.jpg
+          test -s ios/AppIconSource.jpg
           mkdir -p ios/Sources/Assets.xcassets/AppIcon.appiconset
-          sips -s format png -z 1024 1024 /tmp/vi-icon.jpg --out ios/Sources/Assets.xcassets/AppIcon.appiconset/Icon.png
+          sips -s format png -z 1024 1024 ios/AppIconSource.jpg --out ios/Sources/Assets.xcassets/AppIcon.appiconset/Icon.png
           echo '{"images":[{"filename":"Icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > ios/Sources/Assets.xcassets/AppIcon.appiconset/Contents.json
           echo '{"info":{"author":"xcode","version":1}}' > ios/Sources/Assets.xcassets/Contents.json
       - name: Generate Xcode project
