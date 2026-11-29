@@ -342,8 +342,8 @@ struct ContentView: View {
             expandedPlayer(width: geo.size.width, height: geo.size.height, topInset: geo.safeAreaInsets.top)
                 .background { artworkGradient.ignoresSafeArea() }
         }
-        .preferredColorScheme(chosenScheme)
-        .tint(magenta)
+        .environment(\.colorScheme, .dark)
+        .tint(.white)
         .alert("Stream health",isPresented:$diagnostics){Button("OK",role:.cancel){}} message:{Text(r.streamDiagnostics)}
         .confirmationDialog("Sleep timer",isPresented:$sleepMenu){ sleepOptions }
     }
@@ -368,7 +368,7 @@ struct ContentView: View {
     private var tile: Color { dark ? Color(red:0.125,green:0.125,blue:0.141) : .white }
     private var selectedTile: Color { dark ? Color(red:0.22,green:0.12,blue:0.20) : Color(red:1,green:0.89,blue:0.96) }
     @State private var artworkTint = Color(red:224.0/255,green:64.0/255,blue:176.0/255)
-    private var currentArtwork: UIImage? { (r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]} }
+    private var currentArtwork: UIImage? { (r.episode != nil || r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]} }
     private func updateArtworkTint(_ image: UIImage?) {
         let fallback = Color(red:224.0/255,green:64.0/255,blue:176.0/255)
         guard let cg = image?.cgImage else { artworkTint = fallback; return }
@@ -402,8 +402,8 @@ struct ContentView: View {
     }
     private var artworkGradient: some View {
         ZStack {
-            dark ? Color(red:0.055,green:0.055,blue:0.075) : Color(red:0.98,green:0.98,blue:0.99)
-            LinearGradient(colors:[artworkTint.opacity(dark ? 0.48 : 0.24),artworkTint.opacity(dark ? 0.18 : 0.08),.clear],startPoint:.topLeading,endPoint:.bottomTrailing)
+            Color(red:0.055,green:0.055,blue:0.075)
+            LinearGradient(colors:[artworkTint.opacity(0.58),artworkTint.opacity(0.36),artworkTint.opacity(0.16)],startPoint:.top,endPoint:.bottom)
         }
     }
     private func artwork(_ image:UIImage?,size:CGFloat) -> some View {
@@ -662,15 +662,15 @@ struct ContentView: View {
                         HStack {
                             Color.clear.frame(width:48,height:48).accessibilityHidden(true)
                             Spacer()
-                            Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor);Text(r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(dark ? Color(red:0.91,green:0.68,blue:0.38) : Color(red:0.55,green:0.32,blue:0.09))}}.buttonStyle(.plain)
+                            Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor);Text(r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(Color(red:0.91,green:0.68,blue:0.38))}}.buttonStyle(.plain)
                             Spacer()
                             if r.episode == nil {
-                                Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(dark ? Color(red:1,green:0.81,blue:0.41) : Color(red:0.65,green:0.39,blue:0.06)).frame(width:48,height:48)}
+                                Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(Color(red:1,green:0.81,blue:0.41)).frame(width:48,height:48)}
                             } else {
                                 Color.clear.frame(width:48,height:48).accessibilityHidden(true)
                             }
                         }.buttonStyle(.plain)
-                        Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(width-48,max(80, min(height*0.34, height-440)))).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
+                        Button {r.toggleArt()} label:{artwork(currentArtwork,size:min(width-48,max(80, min(height*0.34, height-440)))).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7)
                         VStack(spacing: 3) {
                             Text(r.now?.displayTitle ?? "").font(.system(size:26,weight:.bold)).bold().multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
@@ -683,7 +683,7 @@ struct ContentView: View {
                         }
                         HStack(spacing:32){
                             Button {r.step(-1)} label:{Image(systemName:"backward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
-                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "pause.fill":"play.fill").font(.system(size:30)).frame(width:76,height:76).background(dark ? Color.white : Color.black).foregroundStyle(dark ? Color.black : Color.white).clipShape(Circle())}
+                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "pause.fill":"play.fill").font(.system(size:30)).frame(width:76,height:76).background(Color.white).foregroundStyle(Color.black).clipShape(Circle())}
                             Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
                         }.buttonStyle(.plain).padding(.bottom,4)
                         Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");TimelineView(.periodic(from: sleepDeadline.map { $0.addingTimeInterval(-5400) } ?? .now, by: 60)) { _ in Text(sleepLabel(at: Date())).monospacedDigit() }.id(sleepDeadline)}.frame(maxWidth:.infinity).padding(10).contentShape(Rectangle()).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
