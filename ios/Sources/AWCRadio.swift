@@ -372,7 +372,7 @@ struct ContentView: View {
                 .accessibilityHidden(!expanded)
                 .zIndex(3)
             let artSize = min(w-48,max(80,min(h*0.34,h-440)))
-            let artTop: CGFloat = h < 750 ? 84 : 96
+            let artTop: CGFloat = h < 750 ? 92 : 104
             let artProgress = min(1,max(0,(p-0.85)/0.15))
             let draggedArtY = artTop + artSize/2 + p*(h-miniHeight)
             artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,52,artProgress))
@@ -397,7 +397,7 @@ struct ContentView: View {
             ZStack {
                 artworkGradient.ignoresSafeArea()
                 VStack(spacing: geo.size.height < 750 ? 8 : 14) {
-                    Capsule().fill(Color.primary.opacity(0.42)).frame(width:36,height:4).padding(.top,4).accessibilityHidden(true)
+                    Capsule().fill(Color.primary.opacity(0.42)).frame(width:36,height:4).padding(.top,12).accessibilityHidden(true)
                     VStack(spacing: geo.size.height < 750 ? 8 : 14) {
                         HStack {
                             Color.clear.frame(width:48,height:48).accessibilityHidden(true)
