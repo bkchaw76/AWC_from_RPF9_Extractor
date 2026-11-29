@@ -306,10 +306,17 @@ struct ContentView: View {
             let panelWidth = mix(w,w-36,p)
             let panelHeight = mix(h,miniHeight,p)
             let panelY = mix(h/2,miniY,p)
-            Color.clear.modifier(MiniPlayerGlass())
+            RoundedRectangle(cornerRadius:mix(0,miniHeight/2,p),style:.continuous)
+                .fill(background.opacity(0.96))
                 .frame(width:panelWidth,height:panelHeight)
-                .opacity(Double(p))
+                .opacity(Double(1-p))
                 .position(x:w/2,y:panelY)
+                .allowsHitTesting(false)
+                .zIndex(1)
+            Color.clear.modifier(MiniPlayerGlass())
+                .frame(width:w-36,height:miniHeight)
+                .opacity(Double(max(0,(p-0.75)*4)))
+                .position(x:w/2,y:miniY)
                 .allowsHitTesting(false)
                 .zIndex(1)
             expandedPlayer
@@ -375,11 +382,15 @@ struct ContentView: View {
             .clipShape(RoundedRectangle(cornerRadius: 38 * collapse, style:.continuous))
             .contentShape(Rectangle())
             .simultaneousGesture(
-                DragGesture(minimumDistance: 18)
+                DragGesture(minimumDistance: 18, coordinateSpace: .global)
                     .onChanged { value in
                         guard expanded, abs(value.translation.height) > abs(value.translation.width) else { return }
                         if dragStart == nil { dragStart = collapse }
-                        collapse = min(1,max(0,(dragStart ?? 0) + value.translation.height / max(1,geo.size.height-72)))
+                        var transaction = Transaction(animation:nil)
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            collapse = min(1,max(0,(dragStart ?? 0) + value.translation.height / max(1,geo.size.height-72)))
+                        }
                     }
                     .onEnded { value in
                         guard dragStart != nil else { return }
