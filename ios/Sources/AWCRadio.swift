@@ -4,6 +4,22 @@ import AVKit
 import MediaPlayer
 import Security
 
+// A stable UIKit-backed artwork surface avoids recreating the image during morphs.
+private struct MorphArtworkSurface: UIViewRepresentable {
+    let image: UIImage?
+    func makeUIView(context: Context) -> UIImageView {
+        let view = UIImageView()
+        view.contentMode = .scaleAspectFit
+        view.clipsToBounds = true
+        view.image = image ?? UIImage(systemName: "radio")
+        return view
+    }
+    func updateUIView(_ view: UIImageView, context: Context) {
+        let next = image ?? UIImage(systemName: "radio")
+        if view.image !== next { view.image = next }
+    }
+}
+
 struct Station: Codable, Identifiable {
     let name: String
     var id: String { name }
@@ -265,6 +281,7 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var miniFrame: CGRect = .zero
     @State private var miniArtFrame: CGRect = .zero
+    @State private var bigArtFrame: CGRect = .zero
     @State private var transitionVisible = false
     @State private var transitionID = UUID()
     private func transitionMetadataOpacity(_ progress: CGFloat) -> Double {
@@ -536,7 +553,7 @@ struct ContentView: View {
             }
                 .frame(width:morphWidth,height:morphHeight)
                 .position(x:mix(w/2,miniX,q),y:morphY)
-                .opacity(transitionVisible ? 1 : 0)
+                .opacity(transitionVisible ? Double(min(1,max(0,(1-q)*5))) : 0)
                 .allowsHitTesting(false)
                 .zIndex(3)
             expandedPlayer(width:w,height:h,topInset:root.safeAreaInsets.top)
@@ -559,14 +576,16 @@ struct ContentView: View {
             .padding(.horizontal,16)
             .frame(width:max(1,morphWidth),height:miniHeight)
             .position(x:mix(w/2,miniX,q),y:morphY)
-            .opacity(transitionVisible ? transitionMetadataOpacity(q) : 0)
+            .opacity(0)
             .allowsHitTesting(false)
             .zIndex(4)
             let artSize = min(w-48,max(80,min(h*0.34,h-440)))
             let artTop: CGFloat = 68 + 2 * (h < 750 ? 8 : 14) + max(12,76-root.safeAreaInsets.top)
             let artProgress = min(1,max(0,morph))
-            let draggedArtY = artTop + artSize/2 + p*(h-72)
-            artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:mix(artSize,40,artProgress))
+            let measuredY = bigArtFrame.isEmpty ? artTop + artSize/2 : bigArtFrame.midY
+            let draggedArtY = measuredY + p*(h-72)
+            MorphArtworkSurface(image: currentArtwork)
+                .frame(width:mix(artSize,40,artProgress),height:mix(artSize,40,artProgress))
                 .clipShape(RoundedRectangle(cornerRadius:mix(24,7,artProgress)))
                 .position(x:mix(w/2,miniArtFrame.width > 0 ? targetArtFrame.midX : 56,artProgress),y:mix(draggedArtY,miniArtFrame.height > 0 ? targetArtFrame.midY : miniY,artProgress))
                 .opacity(transitionVisible ? 1 : 0)
@@ -599,7 +618,9 @@ struct ContentView: View {
                             Spacer()
                             Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(dark ? Color(red:1,green:0.81,blue:0.41) : Color(red:0.65,green:0.39,blue:0.06)).frame(width:48,height:48)}
                         }.buttonStyle(.plain)
-                        Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(width-48,max(80, min(height*0.34, height-440)))).clipShape(RoundedRectangle(cornerRadius:24)).opacity(0)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
+                        Button {r.toggleArt()} label:{artwork((r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]},size:min(width-48,max(80, min(height*0.34, height-440)))).clipShape(RoundedRectangle(cornerRadius:24)).opacity(0)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("expandedLayout")) } action: { frame in bigArtFrame = frame }
+                        }.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7)
                         VStack(spacing: 3) {
                             Text(r.now?.displayTitle ?? "").font(.system(size:26,weight:.bold)).bold().multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
@@ -620,7 +641,7 @@ struct ContentView: View {
                         RoutePicker().frame(width:36,height:36)
                     }.padding(.horizontal,24).padding(.vertical,8).frame(maxWidth:440).frame(maxWidth:.infinity).fixedSize(horizontal:false,vertical:true)
                     Spacer(minLength:0)
-                }.frame(width:width,height:height,alignment:.top)
+                }.frame(width:width,height:height,alignment:.top).coordinateSpace(name:"expandedLayout")
             }
             .clipShape(RoundedRectangle(cornerRadius: mix(42,38,collapse), style:.continuous))
             .contentShape(Rectangle())
