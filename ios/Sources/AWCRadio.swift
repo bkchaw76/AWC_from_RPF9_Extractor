@@ -432,10 +432,10 @@ struct ContentView: View {
         HStack(spacing:12) {
             Button { if r.selected != nil { settle(true) } } label: {
                 HStack(spacing:12) {
-                    artwork(currentArtwork,size:44).clipShape(RoundedRectangle(cornerRadius:9))
+                    artwork(currentArtwork,size:40).clipShape(RoundedRectangle(cornerRadius:7))
                     VStack(alignment:.leading,spacing:3) {
-                        Text(r.selected?.name ?? "Choose a station").bold().lineLimit(1)
-                        Text([r.now?.displayTitle ?? "Live radio",r.now?.displayArtist ?? ""].filter{ !$0.isEmpty }.joined(separator:" — ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Text(r.now?.displayTitle ?? r.selected?.name ?? "Choose a station").font(.headline.weight(.semibold)).lineLimit(1)
+                        Text(r.now?.displayArtist ?? r.selected?.name ?? "Live radio").font(.subheadline).foregroundStyle(Color.primary).lineLimit(1)
                     }
                     Spacer(minLength:0)
                 }.contentShape(Rectangle())
@@ -443,7 +443,7 @@ struct ContentView: View {
             Button { if r.playing { r.pause() } else { r.resume() } } label: {
                 Image(systemName:r.playing ? "pause.fill":"play.fill").font(.title2).frame(width:44,height:44)
             }.buttonStyle(.plain)
-        }.padding(.horizontal,12).padding(.vertical,4)
+        }.padding(.horizontal,16).padding(.vertical,4)
     }
     @ViewBuilder private var mainNavigation: some View {
         if #available(iOS 26.0, *) {
