@@ -360,8 +360,9 @@ struct ContentView: View {
                 .allowsHitTesting(false)
                 .zIndex(1)
             artworkGradient
-                .frame(width:w,height:root.safeAreaInsets.top + 1)
-                .position(x:w/2,y:-(root.safeAreaInsets.top)/2 + p*(h-miniHeight))
+                .frame(width:w,height:h + root.safeAreaInsets.top + root.safeAreaInsets.bottom)
+                .clipShape(RoundedRectangle(cornerRadius:38*p,style:.continuous))
+                .position(x:w/2,y:(h + root.safeAreaInsets.bottom - root.safeAreaInsets.top)/2 + p*(h-miniHeight))
                 .opacity(Double(1 - max(0,(p-0.85)/0.15)))
                 .allowsHitTesting(false)
                 .zIndex(3)
@@ -395,7 +396,7 @@ struct ContentView: View {
     private var expandedPlayer: some View {
         GeometryReader { geo in
             ZStack {
-                artworkGradient.ignoresSafeArea()
+                Color.clear
                 VStack(spacing: geo.size.height < 750 ? 8 : 14) {
                     Capsule().fill(Color.primary.opacity(0.42)).frame(width:36,height:4).padding(.top,max(12, 76 - geo.safeAreaInsets.top)).accessibilityHidden(true)
                     VStack(spacing: geo.size.height < 750 ? 8 : 14) {
