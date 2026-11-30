@@ -684,10 +684,10 @@ struct ContentView: View {
                             Color.clear.frame(width:48,height:48).accessibilityHidden(true)
                         }.buttonStyle(.plain)
                         Button {r.toggleArt()} label:{artwork(currentArtwork,size:min(width-48,max(80, min(height*0.34, height-440)))).clipShape(RoundedRectangle(cornerRadius:24)).scaleEffect(r.playing ? 1.0 : 0.74).animation(.spring(response:0.42,dampingFraction:0.86),value:r.playing)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
-                        Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7).frame(height:34)
                         VStack(spacing: 3) {
-                            Text(r.now?.displayTitle ?? "").font(.system(size:26,weight:.bold)).bold().multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
-                            Text(r.now?.displayArtist ?? "").font(.system(size:16,weight:.regular)).foregroundStyle(.secondary).lineLimit(1)
+                            Text(r.now?.displayTitle ?? "").font(.system(size:26,weight:.bold)).bold().multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75).frame(height:height < 750 ? 48 : 60)
+                            Text(r.now?.displayArtist ?? "").font(.system(size:16,weight:.regular)).foregroundStyle(.secondary).lineLimit(1).frame(height:20)
                         }
                         TimelineView(.periodic(from:.now,by:1)){ context in
                             let duration = max(0, r.episode?.duration ?? ((r.now?.end ?? 0) - (r.now?.start ?? 0)))
