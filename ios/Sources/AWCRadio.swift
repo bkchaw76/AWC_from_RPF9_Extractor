@@ -11,11 +11,13 @@ import AudioToolbox
 // Score-only meter. Audio callback never publishes SwiftUI state.
 final class ScoreMeter: @unchecked Sendable {
     private let lock = NSLock()
-    private var levels: [Float] = [0,0,0,0]
+    private var levels: [Float] = [0,0,0,0,0]
     private var format = AudioStreamBasicDescription()
     private var low: Float = 0
     private var mid: Float = 0
     private var high: Float = 0
+    private var upper: Float = 0
+    private var d: Float = 0
     private var a: Float = 0
     private var b: Float = 0
     private var c: Float = 0
@@ -25,7 +27,8 @@ final class ScoreMeter: @unchecked Sendable {
         a = Float(1 - exp(-2 * Double.pi * 180 / rate))
         b = Float(1 - exp(-2 * Double.pi * 900 / rate))
         c = Float(1 - exp(-2 * Double.pi * 4000 / rate))
-        low = 0; mid = 0; high = 0
+        d = Float(1 - exp(-2 * Double.pi * 8000 / rate))
+        low = 0; mid = 0; high = 0; upper = 0
     }
     func process(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
         guard frames > 0, format.mFormatID == kAudioFormatLinearPCM,
@@ -37,12 +40,12 @@ final class ScoreMeter: @unchecked Sendable {
         let count = min(frames, Int(buffer.mDataByteSize) / (4 * stride))
         guard count > 0 else { return }
         let samples = raw.assumingMemoryBound(to: Float.self)
-        var e0: Float = 0, e1: Float = 0, e2: Float = 0, e3: Float = 0
+        var e0: Float = 0, e1: Float = 0, e2: Float = 0, e3: Float = 0, e4: Float = 0
         for i in 0..<count {
             let x = samples[i * stride]
-            low += a * (x - low); mid += b * (x - mid); high += c * (x - high)
-            let y = mid - low, z = high - mid, w = x - high
-            e0 += low * low; e1 += y * y; e2 += z * z; e3 += w * w
+            low += a * (x - low); mid += b * (x - mid); high += c * (x - high); upper += d * (x - upper)
+            let y = mid - low, z = high - mid, w = upper - high, v = x - upper
+            e0 += low * low; e1 += y * y; e2 += z * z; e3 += w * w; e4 += v * v
         }
         guard lock.try() else { return }
         let n = Float(count)
@@ -50,6 +53,7 @@ final class ScoreMeter: @unchecked Sendable {
         levels[1] = max(min(1, sqrt(e1/n)*7), levels[1]*0.65)
         levels[2] = max(min(1, sqrt(e2/n)*9), levels[2]*0.65)
         levels[3] = max(min(1, sqrt(e3/n)*12), levels[3]*0.65)
+        levels[4] = max(min(1, sqrt(e4/n)*16), levels[4]*0.65)
         lock.unlock()
     }
     func snapshot() -> [Float] {
@@ -88,10 +92,10 @@ struct ScoreMeterBars: View {
         TimelineView(.animation(minimumInterval: 1.0/30.0)) { _ in
             let values = meter.snapshot()
             HStack(alignment: .center, spacing: 2.5) {
-                ForEach(0..<4) { i in
+                ForEach(0..<5) { i in
                     Capsule().frame(width: 3, height: 3 + CGFloat(values[i]) * 15)
                 }
-            }.frame(width: 22, height: 20)
+            }.frame(width: 25, height: 20)
         }
     }
 }
