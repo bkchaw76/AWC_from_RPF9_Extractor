@@ -1,7 +1,7 @@
 name: AWC Radio iOS LNPopupUI
 on:
   push:
-    branches: [feature/ios-apple-music]
+    branches: [feature/ios-responsive-player]
     paths: ['ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 permissions:
