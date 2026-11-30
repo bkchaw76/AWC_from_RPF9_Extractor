@@ -46,7 +46,6 @@ struct Now: Codable {
     @AppStorage("user") var user = "awcradio"
     @AppStorage("codec") var codec = "mp3"
     @AppStorage("rate") var rate = 128
-    @AppStorage("album") var album = true
     @Published var password = ""
     @Published var djBoost = false
     @Published var djAvailable = false
@@ -298,19 +297,22 @@ struct Now: Codable {
         if let u = url(base,path(s)+"/now"), let d = try? await data(u), let n = try? JSONDecoder().decode(Now.self,from:d), token == revision { now = n }
         guard token == revision else { return }
         let logo = "/api/logo/"+(s.name.addingPercentEncoding(withAllowedCharacters:.alphanumerics) ?? "")
-        let target = album && (now?.isMusic ?? false) ? (now?.artwork ?? logo) : logo
+        let target = (now?.isMusic ?? false) ? (now?.artwork ?? logo) : logo
         if let u = url(base,target), u != artURL {
             let d = try? await data(u)
             guard token == revision else { return }
             if let d, let image = UIImage(data:d) { art = image; artURL = u }
-            else if let fallback = url(base,logo), let d = try? await data(fallback), token == revision { art = UIImage(data:d) }
+            else {
+                art = logos[s.name]; artURL = nil
+                if let fallback = url(base,logo), let d = try? await data(fallback), token == revision { art = UIImage(data:d) ?? logos[s.name] }
+            }
         }
         guard token == revision else { return }
         var info:[String:Any] = [MPMediaItemPropertyTitle:now?.displayTitle ?? s.name,MPMediaItemPropertyArtist:now?.displayArtist ?? "",MPMediaItemPropertyAlbumTitle:s.name,MPNowPlayingInfoPropertyIsLiveStream:true,MPNowPlayingInfoPropertyPlaybackRate:playing ? 1.0 : 0.0]
         if let art { info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize:art.size){_ in art} }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
-    func toggleArt() { guard episode == nil, scoreTrack == nil else { return }; album.toggle(); artURL = nil; Task { await refresh(revision) } }
+
     func pause() { saveEpisodePosition(); recovery?.cancel(); recovery = nil; watchdog?.cancel(); player?.pause(); playing = false; status = "Paused"; if scoreTrack != nil { updateScoreInfo() } }
     func resume() { if let track = scoreTrack { if scorePosition >= track.duration - 0.2 { seekScore(0) }; player?.play(); playing = true; status = "Playing"; updateScoreInfo(); return }; if episode != nil { if let episode, episodePosition >= episode.duration - 0.2 { player?.seek(to:.zero); episodePosition = 0 }; if !restoringEpisode { player?.play() }; playing = true; status = "Playing" } else if let selected { play(selected) } }
     func playEpisode(_ show: RadioShow, _ item: ShowEpisode) {
@@ -771,7 +773,7 @@ struct ContentView: View {
     }
     private func time(_ seconds:Double)->String { let n=Int(max(0,min(seconds,864000)));return String(format:"%d:%02d",n/60,n%60) }
     private func tabletArtwork(size: CGFloat) -> some View {
-                        Button {r.toggleArt()} label:{artwork(currentArtwork,size:size).clipShape(RoundedRectangle(cornerRadius:24)).scaleEffect(r.playing ? 1.0 : 0.74).animation(.spring(response:0.42,dampingFraction:0.86),value:r.playing)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
+                        artwork(currentArtwork,size:size).clipShape(RoundedRectangle(cornerRadius:24)).scaleEffect(r.playing ? 1.0 : 0.74).animation(.spring(response:0.42,dampingFraction:0.86),value:r.playing).accessibilityLabel("Now playing artwork")
     }
     private var tabletLiveStatus: some View {
                             Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text(r.scoreTrack != nil ? "SCORE" : "OFFLINE")}}.foregroundStyle(healthColor)}}.buttonStyle(.plain)
@@ -856,7 +858,7 @@ struct ContentView: View {
                             Spacer()
                             Color.clear.frame(width:48,height:48).accessibilityHidden(true)
                         }.buttonStyle(.plain)
-                        Button {r.toggleArt()} label:{artwork(currentArtwork,size:artworkSize).clipShape(RoundedRectangle(cornerRadius:24)).scaleEffect(r.playing ? 1.0 : 0.74).animation(.spring(response:0.42,dampingFraction:0.86),value:r.playing)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
+                        artwork(currentArtwork,size:artworkSize).clipShape(RoundedRectangle(cornerRadius:24)).scaleEffect(r.playing ? 1.0 : 0.74).animation(.spring(response:0.42,dampingFraction:0.86),value:r.playing).accessibilityLabel("Now playing artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7).frame(height:34)
                         VStack(spacing: 2) {
                             Text(r.now?.displayTitle ?? "").font(.system(size:20,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.75).frame(height:25)
