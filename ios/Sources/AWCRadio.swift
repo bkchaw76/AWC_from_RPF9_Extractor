@@ -5,6 +5,14 @@ import AVKit
 import MediaPlayer
 import Security
 
+struct ScoreTrack: Codable, Identifiable {
+    let id: String
+    let title: String
+    let category: String
+    let collection: String
+    let duration: Double
+}
+struct ScoreCatalog: Codable { let tracks: [ScoreTrack] }
 struct Station: Codable, Identifiable {
     let name: String
     var id: String { name }
@@ -74,6 +82,58 @@ struct Now: Codable {
         guard let u = url(base,"/api/podcasts") else { showsStatus = "Connect to server first"; return }
         do { shows = try JSONDecoder().decode([RadioShow].self,from:try await data(u)); showsStatus = shows.isEmpty ? "No shows available" : ""; let root = base; for show in shows { if let u = url(root,"/api/logo/"+(show.name.addingPercentEncoding(withAllowedCharacters:.alphanumerics) ?? "")), let d = try? await data(u), let image = UIImage(data:d), base == root { showLogos[show.name] = image } } } catch { showsStatus = "Unable to load shows" }
     }
+    @Published var scoreTracks: [ScoreTrack] = []
+    @Published var scoreStatus = "Loading score…"
+    @Published var scoreTrack: ScoreTrack?
+    @Published var scorePosition: Double = 0
+    private var scoreQueue: [ScoreTrack] = []
+    private var scoreIndex = 0
+    func loadScore() async {
+        guard let u = url(base,"/api/score/catalog") else { scoreStatus = "Connect to server first"; return }
+        do { scoreTracks = try JSONDecoder().decode(ScoreCatalog.self,from:try await data(u)).tracks; scoreStatus = scoreTracks.isEmpty ? "No tracks" : "" }
+        catch { scoreStatus = "Unable to load score" }
+    }
+    func startScore(_ tracks: [ScoreTrack], at index: Int = 0) {
+        guard tracks.indices.contains(index) else { return }
+        scoreQueue = tracks; scoreIndex = index; playScore(tracks[index])
+    }
+    private func updateScoreInfo() {
+        guard let track = scoreTrack else { return }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle:track.title, MPMediaItemPropertyArtist:track.collection,
+            MPMediaItemPropertyPlaybackDuration:track.duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime:scorePosition,
+            MPNowPlayingInfoPropertyPlaybackRate:playing ? 1.0 : 0.0]
+    }
+    func seekScore(_ position: Double) {
+        guard let track = scoreTrack else { return }
+        scorePosition = min(track.duration,max(0,position))
+        player?.seek(to:CMTime(seconds:scorePosition,preferredTimescale:600),toleranceBefore:.zero,toleranceAfter:.zero)
+        updateScoreInfo()
+    }
+    private func playScore(_ track: ScoreTrack) {
+        guard let u = url(base,"/api/score/stream/"+track.id) else { return }
+        saveEpisodePosition(); detachEpisodeObservers()
+        recovery?.cancel(); recovery = nil; watchdog?.cancel(); poll?.cancel(); revision += 1
+        observation = nil; player?.pause(); episode = nil
+        scoreTrack = track; scorePosition = 0; selected = Station(name:"Score")
+        art = nil; artURL = nil; health = 0
+        let next = scoreQueue.indices.contains(scoreIndex+1) ? scoreQueue[scoreIndex+1] : nil
+        now = Now(kind:"song",start:nil,end:nil,next_song:next.map { NextSong(title:$0.title,artist:$0.collection) },title:track.title,artist:track.collection,artwork:nil)
+        try? AVAudioSession.sharedInstance().setCategory(.playback,mode:.default)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let p = AVPlayer(playerItem:AVPlayerItem(asset:AVURLAsset(url:u,options:["AVURLAssetHTTPHeaderFieldsKey":headers(u)])))
+        player = p; playing = true; status = "Playing"
+        let token = revision
+        episodeEndObserver = NotificationCenter.default.addObserver(forName:.AVPlayerItemDidPlayToEndTime,object:p.currentItem,queue:.main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.revision == token else { return }
+                if self.scoreQueue.indices.contains(self.scoreIndex+1) { self.step(1) }
+                else { self.playing = false; self.scorePosition = track.duration; self.updateScoreInfo() }
+            }
+        }
+        p.play(); updateScoreInfo()
+    }
     @Published var selected: Station?
     @Published var now: Now?
     @Published var art: UIImage?
@@ -96,6 +156,7 @@ struct Now: Codable {
     private var lastAdvance = Date()
     private var lastPosition = -1.0
     func checkHealth() {
+        if scoreTrack != nil { let pos = player?.currentTime().seconds ?? 0; if pos.isFinite { scorePosition = max(0,pos) }; if player?.currentItem?.status == .failed { playing = false; status = "Score playback failed" }; updateScoreInfo(); return }
         if let episode { if restoringEpisode { return }; let position = player?.currentTime().seconds ?? 0; if position.isFinite { episodePosition = max(0,position) }; episodeLoading = player?.timeControlStatus == .waitingToPlayAtSpecifiedRate || player?.currentItem?.status == .unknown; if episodePosition >= episode.duration - 0.2 && episode.duration > 0 && !episodeLoading { playing = false }; return }
         let t = Date(); let pos = player?.currentTime().seconds ?? 0
         if pos.isFinite && pos != lastPosition { lastPosition = pos; lastAdvance = t }
@@ -198,7 +259,7 @@ struct Now: Codable {
     }
     func play(_ s:Station) {
         guard let u = url(base,path(s)+"/stream?codec="+codec+"&bitrate="+String(rate)) else { return }
-        saveEpisodePosition(); detachEpisodeObservers()
+        saveEpisodePosition(); detachEpisodeObservers(); scoreTrack = nil
         streamRoute = base == local ? "Local streaming" : base == remote ? "Remote streaming" : "Unknown connection"
         streamServer = u.host.map { host in host + (u.port.map { ":\($0)" } ?? "") } ?? ""
         recovery?.cancel(); recovery = nil
@@ -249,12 +310,12 @@ struct Now: Codable {
         if let art { info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize:art.size){_ in art} }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
-    func toggleArt() { guard episode == nil else { return }; album.toggle(); artURL = nil; Task { await refresh(revision) } }
-    func pause() { saveEpisodePosition(); recovery?.cancel(); recovery = nil; watchdog?.cancel(); player?.pause(); playing = false; status = "Paused" }
-    func resume() { if episode != nil { if let episode, episodePosition >= episode.duration - 0.2 { player?.seek(to:.zero); episodePosition = 0 }; if !restoringEpisode { player?.play() }; playing = true; status = "Playing" } else if let selected { play(selected) } }
+    func toggleArt() { guard episode == nil, scoreTrack == nil else { return }; album.toggle(); artURL = nil; Task { await refresh(revision) } }
+    func pause() { saveEpisodePosition(); recovery?.cancel(); recovery = nil; watchdog?.cancel(); player?.pause(); playing = false; status = "Paused"; if scoreTrack != nil { updateScoreInfo() } }
+    func resume() { if let track = scoreTrack { if scorePosition >= track.duration - 0.2 { seekScore(0) }; player?.play(); playing = true; status = "Playing"; updateScoreInfo(); return }; if episode != nil { if let episode, episodePosition >= episode.duration - 0.2 { player?.seek(to:.zero); episodePosition = 0 }; if !restoringEpisode { player?.play() }; playing = true; status = "Playing" } else if let selected { play(selected) } }
     func playEpisode(_ show: RadioShow, _ item: ShowEpisode) {
         guard let u = url(base,"/api/podcasts/"+(show.name.addingPercentEncoding(withAllowedCharacters:.alphanumerics) ?? "")+"/\(item.id)/audio") else { return }
-        saveEpisodePosition(); detachEpisodeObservers()
+        saveEpisodePosition(); detachEpisodeObservers(); scoreTrack = nil
         recovery?.cancel(); recovery = nil; watchdog?.cancel(); poll?.cancel(); revision += 1
         observation = nil; player?.pause()
         selected = Station(name:show.name); episode = item; episodePosition = savedPosition(show,item); episodeLoading = true
@@ -299,7 +360,7 @@ struct Now: Codable {
         if let art { info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize:art.size){_ in art} }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
-    func step(_ delta:Int) { if let episode, let show = shows.first(where:{$0.name == selected?.name}), let i = show.episodes.firstIndex(where:{$0.id == episode.id}) { let j = i+delta; if show.episodes.indices.contains(j) { playEpisode(show,show.episodes[j]) }; return }; guard !stations.isEmpty else { return }; let i = stations.firstIndex(where:{$0.name == selected?.name}) ?? 0; play(stations[(i+delta+stations.count)%stations.count]) }
+    func step(_ delta:Int) { if scoreTrack != nil { let i = scoreIndex + delta; if scoreQueue.indices.contains(i) { scoreIndex = i; playScore(scoreQueue[i]) }; return }; if let episode, let show = shows.first(where:{$0.name == selected?.name}), let i = show.episodes.firstIndex(where:{$0.id == episode.id}) { let j = i+delta; if show.episodes.indices.contains(j) { playEpisode(show,show.episodes[j]) }; return }; guard !stations.isEmpty else { return }; let i = stations.firstIndex(where:{$0.name == selected?.name}) ?? 0; play(stations[(i+delta+stations.count)%stations.count]) }
 }
 struct RoutePicker: UIViewRepresentable {
     func makeUIView(context:Context) -> AVRoutePickerView { let v = AVRoutePickerView(); v.tintColor = .white; v.activeTintColor = .systemOrange; return v }
@@ -423,7 +484,7 @@ struct ContentView: View {
         }
     }
     private func artwork(_ image:UIImage?,size:CGFloat) -> some View {
-        Group { if let image { Image(uiImage:image).resizable().scaledToFit() } else { Image(systemName:"radio").font(.system(size:size*0.35)).foregroundStyle(.secondary) } }.frame(width:size,height:size)
+        Group { if let image { Image(uiImage:image).resizable().scaledToFit() } else { Image(systemName:r.scoreTrack != nil ? "music.note" : "radio").font(.system(size:size*0.35)).foregroundStyle(.secondary) } }.frame(width:size,height:size)
     }
     private let navNames = ["Radio","Shows","Score","Search"]
     private let navSymbols = ["dot.radiowaves.left.and.right","mic.fill","music.note.list","magnifyingglass"]
@@ -432,6 +493,7 @@ struct ContentView: View {
         let changed = mainTab != name
         withAnimation(.spring(response:0.32,dampingFraction:0.82)) { mainTab = name; navDragX = nil }
         if changed && name == "Shows" { Task { await r.loadShows() } }
+        if changed && name == "Score" { Task { await r.loadScore() } }
     }
     private var bottomNavigation: some View {
         Group {
@@ -491,13 +553,13 @@ struct ContentView: View {
         ScrollView {
             VStack(alignment:.leading,spacing:12) {
                 HStack {
-                    Text("Radio").font(.largeTitle.bold()).foregroundStyle(dark ? Color.white : Color.black)
+                    Text(section == "Score" ? "Score" : "Radio").font(.largeTitle.bold()).foregroundStyle(dark ? Color.white : Color.black)
                     Spacer()
                     Button { settings = true } label: {
                         Image(systemName:"gearshape").font(.system(size:22,weight:.medium)).foregroundStyle(Color.primary).frame(width:44,height:44).modifier(RadioGlass(radius:22,tint:.clear))
                     }.buttonStyle(.plain).accessibilityLabel("Settings")
                 }
-                Text(r.status == "Ready" ? "\(r.stations.count) stations ready" : r.status).font(.subheadline).foregroundStyle(.secondary)
+                if section != "Score" { Text(r.status == "Ready" ? "\(r.stations.count) stations ready" : r.status).font(.subheadline).foregroundStyle(.secondary) }
                 if section == "Search" { TextField("Find a station",text:$search).padding(12).modifier(RadioGlass(radius:12,tint:.clear)) }
                 if section == "Shows" {
                     if let show = selectedShow { showDetail(show) } else {
@@ -505,10 +567,7 @@ struct ContentView: View {
                         showGrid
                     }
                 } else if section == "Score" {
-                    VStack(alignment:.leading,spacing:12) {
-                        Text("Game Score").font(.title2.bold())
-                        Text("Score library is not connected yet.").foregroundStyle(.secondary)
-                    }.frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,160)
+                    scoreLibrary
                 } else {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
                         ForEach(r.stations.filter{ (section != "Search" || search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
@@ -522,6 +581,43 @@ struct ContentView: View {
         }.ignoresSafeArea(.container,edges:.bottom)
         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
         .background(background.ignoresSafeArea())
+    }
+    @State private var scoreCategory: String?
+    @State private var scoreCollection: String?
+    @State private var scoreSearch = ""
+    private var scoreLibrary: some View {
+        let scoped = r.scoreTracks.filter { (scoreCategory == nil || $0.category == scoreCategory) && (scoreCollection == nil || $0.collection == scoreCollection) }
+        let tracks = scoped.filter { scoreSearch.isEmpty || $0.title.localizedCaseInsensitiveContains(scoreSearch) || $0.collection.localizedCaseInsensitiveContains(scoreSearch) }
+        return LazyVStack(alignment:.leading,spacing:12) {
+            Text("\(r.scoreTracks.count) tracks").foregroundStyle(.secondary)
+            if !r.scoreStatus.isEmpty {
+                Text(r.scoreStatus).foregroundStyle(.secondary)
+                Button("Retry") { Task { await r.loadScore() } }
+            }
+            TextField("Search score",text:$scoreSearch).padding(12).modifier(RadioGlass(radius:12,tint:.clear))
+            if scoreCategory != nil {
+                Button { if scoreCollection != nil { scoreCollection = nil } else { scoreCategory = nil } } label: { Label(scoreCollection ?? scoreCategory ?? "Score",systemImage:"chevron.left") }.buttonStyle(.plain)
+            }
+            HStack {
+                Button { r.startScore(tracks) } label: { Label("Play",systemImage:"play.fill").frame(maxWidth:.infinity).padding(12).background(tile,in:RoundedRectangle(cornerRadius:12)) }
+                Button { r.startScore(tracks.shuffled()) } label: { Label("Shuffle",systemImage:"shuffle").frame(maxWidth:.infinity).padding(12).background(tile,in:RoundedRectangle(cornerRadius:12)) }
+            }.buttonStyle(.plain).foregroundStyle(magenta).disabled(tracks.isEmpty)
+            if scoreSearch.isEmpty && scoreCollection == nil {
+                let groups = Dictionary(grouping:scoped,by:{ scoreCategory == nil ? $0.category : $0.collection })
+                ForEach(groups.keys.sorted(),id:\.self) { name in
+                    Button { if scoreCategory == nil { scoreCategory = name } else { scoreCollection = name } } label: {
+                        HStack { Image(systemName:"music.note.list").foregroundStyle(magenta).frame(width:36); VStack(alignment:.leading) { Text(name).font(.headline); Text("\(groups[name]?.count ?? 0) tracks").font(.caption).foregroundStyle(.secondary) }; Spacer(); Image(systemName:"chevron.right").foregroundStyle(.secondary) }.padding(12).background(tile,in:RoundedRectangle(cornerRadius:12))
+                    }.buttonStyle(.plain)
+                }
+            } else {
+                ForEach(tracks) { track in
+                    Button { if r.scoreTrack?.id == track.id { if r.playing { r.pause() } else { r.resume() } } else if let i = tracks.firstIndex(where:{$0.id == track.id}) { r.startScore(tracks,at:i) } } label: {
+                        HStack { Image(systemName:r.scoreTrack?.id == track.id && r.playing ? "waveform" : "music.note").foregroundStyle(magenta).frame(width:36); VStack(alignment:.leading) { Text(track.title).lineLimit(1); Text(track.collection).font(.caption).foregroundStyle(.secondary) }; Spacer(); Text(time(track.duration)).font(.caption).foregroundStyle(.secondary) }.padding(10)
+                    }.buttonStyle(.plain)
+                    Divider()
+                }
+            }
+        }.padding(.bottom,160)
     }
     private var showGrid: some View {
         VStack(alignment:.leading,spacing:12) {
@@ -608,7 +704,7 @@ struct ContentView: View {
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             Button { if r.playing { r.pause() } else { r.resume() } } label: {
-                Image(systemName:r.playing ? "stop.fill":"play.fill").foregroundStyle(dark ? Color.white : Color.black).font(.title2).frame(width:44,height:44)
+                Image(systemName:r.playing ? (r.scoreTrack != nil ? "pause.fill" : "stop.fill") : "play.fill").foregroundStyle(dark ? Color.white : Color.black).font(.title2).frame(width:44,height:44)
             }.buttonStyle(.plain)
         }.padding(.horizontal,16).padding(.vertical,4)
     }
@@ -639,7 +735,7 @@ struct ContentView: View {
     }
     private var popupArtwork: Image {
         if let image = currentArtwork { return Image(uiImage: image) }
-        return Image(systemName: "radio")
+        return Image(systemName: r.scoreTrack != nil ? "music.note" : "radio")
     }
     private var popupContent: some View {
         playerScreen
@@ -648,7 +744,7 @@ struct ContentView: View {
             .popupBarButtons {
                 ToolbarItemGroup(placement: .popupBar) {
                     Button { if r.playing { r.pause() } else { r.resume() } } label: {
-                        Image(systemName: r.playing ? "stop.fill" : "play.fill").foregroundStyle(dark ? Color.white : Color.black).tint(dark ? Color.white : Color.black)
+                        Image(systemName: r.playing ? (r.scoreTrack != nil ? "pause.fill" : "stop.fill") : "play.fill").foregroundStyle(dark ? Color.white : Color.black).tint(dark ? Color.white : Color.black)
                     }
                 }
             }
@@ -678,7 +774,7 @@ struct ContentView: View {
                         Button {r.toggleArt()} label:{artwork(currentArtwork,size:size).clipShape(RoundedRectangle(cornerRadius:24)).scaleEffect(r.playing ? 1.0 : 0.74).animation(.spring(response:0.42,dampingFraction:0.86),value:r.playing)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
     }
     private var tabletLiveStatus: some View {
-                            Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor)}}.buttonStyle(.plain)
+                            Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text(r.scoreTrack != nil ? "SCORE" : "OFFLINE")}}.foregroundStyle(healthColor)}}.buttonStyle(.plain)
     }
     private var tabletPlaybackControls: some View {
         VStack(spacing: 14) {
@@ -690,11 +786,11 @@ struct ContentView: View {
                         TimelineView(.periodic(from:.now,by:1)){ context in
                             let duration = max(0, r.episode?.duration ?? ((r.now?.end ?? 0) - (r.now?.start ?? 0)))
                             let elapsed = min(duration, max(0, r.episode != nil ? r.episodePosition : context.date.timeIntervalSince1970 - (r.now?.start ?? 0)))
-                            VStack {ProgressView(value:elapsed,total:max(1,duration)).tint(Color.primary);HStack{Text(time(elapsed));Spacer();Text(time(duration))}.font(.caption).foregroundStyle(.secondary)}
+                            if let track = r.scoreTrack { VStack { Slider(value:Binding(get:{min(track.duration,r.scorePosition)},set:{r.seekScore($0)}),in:0...max(1,track.duration)); HStack { Text(time(r.scorePosition)); Spacer(); Text(time(track.duration)) }.font(.caption).foregroundStyle(.secondary) } } else { VStack {ProgressView(value:elapsed,total:max(1,duration)).tint(Color.primary);HStack{Text(time(elapsed));Spacer();Text(time(duration))}.font(.caption).foregroundStyle(.secondary)} }
                         }
                         HStack(spacing:32){
                             Button {r.step(-1)} label:{Image(systemName:"backward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
-                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "stop.fill":"play.fill").font(.system(size:44,weight:.semibold)).foregroundStyle(Color.white).contentTransition(.symbolEffect(.replace)).animation(.easeInOut(duration:0.22),value:r.playing).frame(width:76,height:76).contentShape(Rectangle())}.accessibilityLabel(r.playing ? "Stop" : "Play")
+                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? (r.scoreTrack != nil ? "pause.fill" : "stop.fill") : "play.fill").font(.system(size:44,weight:.semibold)).foregroundStyle(Color.white).contentTransition(.symbolEffect(.replace)).animation(.easeInOut(duration:0.22),value:r.playing).frame(width:76,height:76).contentShape(Rectangle())}.accessibilityLabel(r.playing ? "Stop" : "Play")
                             Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
                         }.buttonStyle(.plain).padding(.bottom,4)
                         Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");TimelineView(.periodic(from: sleepDeadline.map { $0.addingTimeInterval(-5400) } ?? .now, by: 60)) { _ in Text(sleepLabel(at: Date())).monospacedDigit() }.id(sleepDeadline)}.frame(maxWidth:.infinity).padding(10).contentShape(Rectangle()).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
@@ -756,7 +852,7 @@ struct ContentView: View {
                         HStack {
                             Color.clear.frame(width:48,height:20).accessibilityHidden(true)
                             Spacer()
-                            Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor)}}.buttonStyle(.plain)
+                            Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text(r.scoreTrack != nil ? "SCORE" : "OFFLINE")}}.foregroundStyle(healthColor)}}.buttonStyle(.plain)
                             Spacer()
                             Color.clear.frame(width:48,height:48).accessibilityHidden(true)
                         }.buttonStyle(.plain)
@@ -769,11 +865,11 @@ struct ContentView: View {
                         TimelineView(.periodic(from:.now,by:1)){ context in
                             let duration = max(0, r.episode?.duration ?? ((r.now?.end ?? 0) - (r.now?.start ?? 0)))
                             let elapsed = min(duration, max(0, r.episode != nil ? r.episodePosition : context.date.timeIntervalSince1970 - (r.now?.start ?? 0)))
-                            VStack {ProgressView(value:elapsed,total:max(1,duration)).tint(Color.primary);HStack{Text(time(elapsed));Spacer();Text(time(duration))}.font(.caption).foregroundStyle(.secondary)}
+                            if let track = r.scoreTrack { VStack { Slider(value:Binding(get:{min(track.duration,r.scorePosition)},set:{r.seekScore($0)}),in:0...max(1,track.duration)); HStack { Text(time(r.scorePosition)); Spacer(); Text(time(track.duration)) }.font(.caption).foregroundStyle(.secondary) } } else { VStack {ProgressView(value:elapsed,total:max(1,duration)).tint(Color.primary);HStack{Text(time(elapsed));Spacer();Text(time(duration))}.font(.caption).foregroundStyle(.secondary)} }
                         }
                         HStack(spacing:32){
                             Button {r.step(-1)} label:{Image(systemName:"backward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
-                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "stop.fill":"play.fill").font(.system(size:44,weight:.semibold)).foregroundStyle(Color.white).contentTransition(.symbolEffect(.replace)).animation(.easeInOut(duration:0.22),value:r.playing).frame(width:76,height:76).contentShape(Rectangle())}.accessibilityLabel(r.playing ? "Stop" : "Play")
+                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? (r.scoreTrack != nil ? "pause.fill" : "stop.fill") : "play.fill").font(.system(size:44,weight:.semibold)).foregroundStyle(Color.white).contentTransition(.symbolEffect(.replace)).animation(.easeInOut(duration:0.22),value:r.playing).frame(width:76,height:76).contentShape(Rectangle())}.accessibilityLabel(r.playing ? "Stop" : "Play")
                             Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
                         }.buttonStyle(.plain).padding(.bottom,4)
                         Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");TimelineView(.periodic(from: sleepDeadline.map { $0.addingTimeInterval(-5400) } ?? .now, by: 60)) { _ in Text(sleepLabel(at: Date())).monospacedDigit() }.id(sleepDeadline)}.frame(maxWidth:.infinity).padding(10).contentShape(Rectangle()).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
@@ -805,7 +901,7 @@ struct ContentView: View {
             Picker("Bitrate",selection:$r.rate) { ForEach(r.codec == "aac" ? [128,192,256,384]:[128,192,256,320],id:\.self){ Text("\($0) kbps").tag($0) } }
             Toggle("DJ voice-over boost (+4 dB)",isOn:Binding(get:{r.djBoost},set:{value in Task {await r.setDJ(value)}})).disabled(!r.djAvailable)
             Text(r.djMessage).font(.caption).foregroundStyle(.secondary)
-            Button("Connect and apply") { r.savePassword(); settings=false;Task {await r.connect();if r.playing,let s=r.selected {r.play(s)}} }
+            Button("Connect and apply") { r.savePassword(); settings=false;Task {await r.connect();if r.playing,r.scoreTrack == nil,r.episode == nil,let s=r.selected {r.play(s)}} }
         }.navigationTitle("Settings").task {await r.loadDJ()} }
     }
 }
