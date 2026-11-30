@@ -765,7 +765,7 @@ struct ContentView: View {
         .task { await r.connect() }
         .task { while !Task.isCancelled { r.checkHealth();try? await Task.sleep(nanoseconds:1_000_000_000) } }
         .sheet(isPresented:$settings){
-            settingsView.preferredColorScheme(chosenScheme)
+            settingsView.preferredColorScheme(chosenScheme ?? ((UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first(where: { $0.activationState == .foregroundActive })?.screen.traitCollection.userInterfaceStyle ?? .light) == .dark ? .dark : .light))
         }
 
     }
