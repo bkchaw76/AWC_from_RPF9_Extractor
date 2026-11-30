@@ -5,6 +5,97 @@ import AVKit
 import MediaPlayer
 import Security
 
+import MediaToolbox
+import AudioToolbox
+
+// Score-only meter. Audio callback never publishes SwiftUI state.
+final class ScoreMeter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var levels: [Float] = [0,0,0,0]
+    private var format = AudioStreamBasicDescription()
+    private var low: Float = 0
+    private var mid: Float = 0
+    private var high: Float = 0
+    private var a: Float = 0
+    private var b: Float = 0
+    private var c: Float = 0
+    func prepare(_ f: AudioStreamBasicDescription) {
+        format = f
+        let rate = max(1, f.mSampleRate)
+        a = Float(1 - exp(-2 * Double.pi * 180 / rate))
+        b = Float(1 - exp(-2 * Double.pi * 900 / rate))
+        c = Float(1 - exp(-2 * Double.pi * 4000 / rate))
+        low = 0; mid = 0; high = 0
+    }
+    func process(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
+        guard frames > 0, format.mFormatID == kAudioFormatLinearPCM,
+              format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
+              format.mBitsPerChannel == 32 else { return }
+        let buffers = UnsafeMutableAudioBufferListPointer(list)
+        guard let buffer = buffers.first, let raw = buffer.mData else { return }
+        let stride = max(1, Int(buffer.mNumberChannels))
+        let count = min(frames, Int(buffer.mDataByteSize) / (4 * stride))
+        guard count > 0 else { return }
+        let samples = raw.assumingMemoryBound(to: Float.self)
+        var e0: Float = 0, e1: Float = 0, e2: Float = 0, e3: Float = 0
+        for i in 0..<count {
+            let x = samples[i * stride]
+            low += a * (x - low); mid += b * (x - mid); high += c * (x - high)
+            let y = mid - low, z = high - mid, w = x - high
+            e0 += low * low; e1 += y * y; e2 += z * z; e3 += w * w
+        }
+        guard lock.try() else { return }
+        let n = Float(count)
+        levels[0] = max(min(1, sqrt(e0/n)*5), levels[0]*0.65)
+        levels[1] = max(min(1, sqrt(e1/n)*7), levels[1]*0.65)
+        levels[2] = max(min(1, sqrt(e2/n)*9), levels[2]*0.65)
+        levels[3] = max(min(1, sqrt(e3/n)*12), levels[3]*0.65)
+        lock.unlock()
+    }
+    func snapshot() -> [Float] {
+        lock.lock(); defer { lock.unlock() }
+        return levels
+    }
+    func makeTap() -> MTAudioProcessingTap? {
+        var callbacks = MTAudioProcessingTapCallbacks(
+            version: kMTAudioProcessingTapCallbacksVersion_0,
+            clientInfo: Unmanaged.passUnretained(self).toOpaque(),
+            init: { _, info, storage in
+                if let info { _ = Unmanaged<ScoreMeter>.fromOpaque(info).retain() }
+                storage.pointee = info
+            },
+            finalize: { tap in
+                Unmanaged<ScoreMeter>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).release()
+            },
+            prepare: { tap, _, format in
+                Unmanaged<ScoreMeter>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue().prepare(format.pointee)
+            },
+            unprepare: nil,
+            process: { tap, frames, _, buffers, outFrames, outFlags in
+                let result = MTAudioProcessingTapGetSourceAudio(tap, frames, buffers, outFlags, nil, outFrames)
+                if result == noErr {
+                    Unmanaged<ScoreMeter>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue().process(buffers, frames: Int(outFrames.pointee))
+                }
+            })
+        var tap: Unmanaged<MTAudioProcessingTap>?
+        guard MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap) == noErr else { return nil }
+        return tap?.takeRetainedValue()
+    }
+}
+struct ScoreMeterBars: View {
+    let meter: ScoreMeter
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0/30.0)) { _ in
+            let values = meter.snapshot()
+            HStack(alignment: .center, spacing: 2.5) {
+                ForEach(0..<4) { i in
+                    Capsule().frame(width: 3, height: 3 + CGFloat(values[i]) * 15)
+                }
+            }.frame(width: 22, height: 20)
+        }
+    }
+}
+
 struct ScoreTrack: Codable, Identifiable {
     let id: String
     let title: String
@@ -110,6 +201,7 @@ struct Now: Codable {
         player?.seek(to:CMTime(seconds:scorePosition,preferredTimescale:600),toleranceBefore:.zero,toleranceAfter:.zero)
         updateScoreInfo()
     }
+    private(set) var scoreMeter = ScoreMeter()
     private func playScore(_ track: ScoreTrack) {
         guard let u = url(base,"/api/score/stream/"+track.id) else { return }
         saveEpisodePosition(); detachEpisodeObservers()
@@ -121,9 +213,22 @@ struct Now: Codable {
         now = Now(kind:"song",start:nil,end:nil,next_song:next.map { NextSong(title:$0.title,artist:$0.collection) },title:track.title,artist:track.collection,artwork:nil)
         try? AVAudioSession.sharedInstance().setCategory(.playback,mode:.default)
         try? AVAudioSession.sharedInstance().setActive(true)
-        let p = AVPlayer(playerItem:AVPlayerItem(asset:AVURLAsset(url:u,options:["AVURLAssetHTTPHeaderFieldsKey":headers(u)])))
+        let asset = AVURLAsset(url:u,options:["AVURLAssetHTTPHeaderFieldsKey":headers(u)])
+        let item = AVPlayerItem(asset:asset)
+        let p = AVPlayer(playerItem:item)
+        scoreMeter = ScoreMeter()
+        let meter = scoreMeter
         player = p; playing = true; status = "Playing"
         let token = revision
+        Task { @MainActor [weak self] in
+            guard let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first,
+                  let self, self.revision == token, let tap = meter.makeTap() else { return }
+            let parameters = AVMutableAudioMixInputParameters(track: audioTrack)
+            parameters.audioTapProcessor = tap
+            let mix = AVMutableAudioMix()
+            mix.inputParameters = [parameters]
+            item.audioMix = mix
+        }
         episodeEndObserver = NotificationCenter.default.addObserver(forName:.AVPlayerItemDidPlayToEndTime,object:p.currentItem,queue:.main) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.revision == token else { return }
@@ -614,7 +719,7 @@ struct ContentView: View {
             } else {
                 ForEach(tracks) { track in
                     Button { if r.scoreTrack?.id == track.id { if r.playing { r.pause() } else { r.resume() } } else if let i = tracks.firstIndex(where:{$0.id == track.id}) { r.startScore(tracks,at:i) } } label: {
-                        HStack { Group { if r.scoreTrack?.id == track.id && r.playing { Image(systemName:"waveform").symbolEffect(.variableColor.iterative,options:.repeating) } else { Image(systemName:"music.note") } }.foregroundStyle(magenta).frame(width:36); VStack(alignment:.leading) { Text(track.title).lineLimit(1); Text(track.collection).font(.caption).foregroundStyle(.secondary) }; Spacer(); Text(time(track.duration)).font(.caption).foregroundStyle(.secondary) }.padding(10)
+                        HStack { Group { if r.scoreTrack?.id == track.id && r.playing { ScoreMeterBars(meter:r.scoreMeter) } else { Image(systemName:"music.note") } }.foregroundStyle(magenta).frame(width:36); VStack(alignment:.leading) { Text(track.title).lineLimit(1); Text(track.collection).font(.caption).foregroundStyle(.secondary) }; Spacer(); Text(time(track.duration)).font(.caption).foregroundStyle(.secondary) }.padding(10)
                     }.buttonStyle(.plain)
                     Divider()
                 }
