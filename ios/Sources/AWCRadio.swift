@@ -669,15 +669,15 @@ struct ContentView: View {
     }
     private func time(_ seconds:Double)->String { let n=Int(max(0,min(seconds,864000)));return String(format:"%d:%02d",n/60,n%60) }
     private func expandedPlayer(width:CGFloat,height:CGFloat,topInset:CGFloat) -> some View {
-        let spacing: CGFloat = height < 750 ? 8 : 14
+        let spacing: CGFloat = 2
         return ZStack {
             ZStack {
                 Color.clear
                 VStack(spacing: spacing) {
                     Button { settle(false) } label: { Capsule().fill(Color.primary.opacity(0.42)).frame(width:60,height:4).frame(height:16) }.buttonStyle(.plain).accessibilityLabel("Close player").padding(.top,0)
-                    VStack(spacing: height < 750 ? 8 : 14) {
+                    VStack(spacing: height < 750 ? 6 : 8) {
                         HStack {
-                            Color.clear.frame(width:48,height:30).accessibilityHidden(true)
+                            Color.clear.frame(width:48,height:20).accessibilityHidden(true)
                             Spacer()
                             Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor)}}.buttonStyle(.plain)
                             Spacer()
@@ -702,7 +702,7 @@ struct ContentView: View {
                         Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");TimelineView(.periodic(from: sleepDeadline.map { $0.addingTimeInterval(-5400) } ?? .now, by: 60)) { _ in Text(sleepLabel(at: Date())).monospacedDigit() }.id(sleepDeadline)}.frame(maxWidth:.infinity).padding(10).contentShape(Rectangle()).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
                         Text("Next up: "+([r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — ").isEmpty ? "Not available" : [r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — "))).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                         RoutePicker().frame(width:36,height:36)
-                    }.padding(.horizontal,24).padding(.vertical,8).frame(maxWidth:440).frame(maxWidth:.infinity).fixedSize(horizontal:false,vertical:true)
+                    }.padding(.horizontal,24).padding(.vertical,0).frame(maxWidth:440).frame(maxWidth:.infinity).fixedSize(horizontal:false,vertical:true)
                     Spacer(minLength:0)
                 }.frame(width:width,height:height,alignment:.top)
             }
