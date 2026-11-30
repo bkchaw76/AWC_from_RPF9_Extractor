@@ -1,0 +1,54 @@
+name: AWC Radio iOS LNPopupUI
+on:
+  workflow_dispatch:
+    inputs:
+      source_branch:
+        description: 'iOS source branch (when running from main)'
+        type: choice
+        options:
+          - feature/ios-score-library
+          - feature/ios-apple-music
+        default: feature/ios-score-library
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_branch }}
+      - name: Select Xcode with Liquid Glass SDK
+        run: |
+          XCODE=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          test -n "$XCODE" || { echo "Xcode 26 SDK is required"; exit 1; }
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+      - name: Generate app icon from branch artwork
+        run: |
+          test -s ios/AppIconSource.jpg
+          mkdir -p ios/Sources/Assets.xcassets/AppIcon.appiconset
+          sips -s format png -z 1024 1024 ios/AppIconSource.jpg --out ios/Sources/Assets.xcassets/AppIcon.appiconset/Icon.png
+          echo '{"images":[{"filename":"Icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > ios/Sources/Assets.xcassets/AppIcon.appiconset/Contents.json
+          echo '{"info":{"author":"xcode","version":1}}' > ios/Sources/Assets.xcassets/Contents.json
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+      - name: Build unsigned device app
+        run: |
+          xcodebuild -project ios/AWCRadio.xcodeproj -scheme AWCRadio -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package IPA
+        run: |
+          mkdir -p dist Payload
+          cp -R build/Build/Products/Release-iphoneos/AWCRadio.app Payload/
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' Payload/AWCRadio.app/Info.plist
+          zip -qr dist/AWC-Radio-iOS.ipa Payload
+          cd dist
+          shasum -a 256 AWC-Radio-iOS.ipa > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AWC-Radio-iOS-LNPopupUI
+          path: dist/
