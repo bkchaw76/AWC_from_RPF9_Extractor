@@ -338,7 +338,11 @@ struct ContentView: View {
     private func settle(_ open: Bool) { expanded = open }
     private var playerScreen: some View {
         GeometryReader { geo in
-            expandedPlayer(width: geo.size.width, height: geo.size.height, topInset: geo.safeAreaInsets.top)
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                tabletExpandedPlayer(width: geo.size.width, height: geo.size.height)
+            } else {
+                expandedPlayer(width: geo.size.width, height: geo.size.height, topInset: geo.safeAreaInsets.top)
+            }
                 .background { artworkGradient.ignoresSafeArea() }
         }
         .environment(\.colorScheme, .dark)
@@ -668,6 +672,59 @@ struct ContentView: View {
 
     }
     private func time(_ seconds:Double)->String { let n=Int(max(0,min(seconds,864000)));return String(format:"%d:%02d",n/60,n%60) }
+    private func tabletArtwork(size: CGFloat) -> some View {
+                        Button {r.toggleArt()} label:{artwork(currentArtwork,size:size).clipShape(RoundedRectangle(cornerRadius:24)).scaleEffect(r.playing ? 1.0 : 0.74).animation(.spring(response:0.42,dampingFraction:0.86),value:r.playing)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
+    }
+    private var tabletLiveStatus: some View {
+                            Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor)}}.buttonStyle(.plain)
+    }
+    private var tabletPlaybackControls: some View {
+        VStack(spacing: 14) {
+                        Text(r.selected?.name ?? "").font(.system(size:32,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7).frame(height:34)
+                        VStack(spacing: 2) {
+                            Text(r.now?.displayTitle ?? "").font(.system(size:24,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.75).frame(height:30)
+                            Text(r.now?.displayArtist ?? "").font(.system(size:24,weight:.regular)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75).frame(height:30)
+                        }
+                        TimelineView(.periodic(from:.now,by:1)){ context in
+                            let duration = max(0, r.episode?.duration ?? ((r.now?.end ?? 0) - (r.now?.start ?? 0)))
+                            let elapsed = min(duration, max(0, r.episode != nil ? r.episodePosition : context.date.timeIntervalSince1970 - (r.now?.start ?? 0)))
+                            VStack {ProgressView(value:elapsed,total:max(1,duration)).tint(Color.primary);HStack{Text(time(elapsed));Spacer();Text(time(duration))}.font(.caption).foregroundStyle(.secondary)}
+                        }
+                        HStack(spacing:32){
+                            Button {r.step(-1)} label:{Image(systemName:"backward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
+                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "stop.fill":"play.fill").font(.system(size:44,weight:.semibold)).foregroundStyle(Color.white).contentTransition(.symbolEffect(.replace)).animation(.easeInOut(duration:0.22),value:r.playing).frame(width:76,height:76).contentShape(Rectangle())}.accessibilityLabel(r.playing ? "Stop" : "Play")
+                            Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
+                        }.buttonStyle(.plain).padding(.bottom,4)
+                        Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");TimelineView(.periodic(from: sleepDeadline.map { $0.addingTimeInterval(-5400) } ?? .now, by: 60)) { _ in Text(sleepLabel(at: Date())).monospacedDigit() }.id(sleepDeadline)}.frame(maxWidth:.infinity).padding(10).contentShape(Rectangle()).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
+                        Text("Next up: "+([r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — ").isEmpty ? "Not available" : [r.now?.next_song?.title,r.now?.next_song?.artist].compactMap{$0}.filter{ !$0.isEmpty }.joined(separator:" — "))).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        RoutePicker().frame(width:36,height:36)
+        }
+    }
+    private func tabletExpandedPlayer(width: CGFloat, height: CGFloat) -> some View {
+        let wide = width > height && width >= 700
+        let artSize = wide ? min(480, min(width * 0.43, height - 110)) : min(560, min(width - 64, max(80, height - 450)))
+        return ScrollView {
+            VStack(spacing: 16) {
+                Button { settle(false) } label: {
+                    Capsule().fill(Color.primary.opacity(0.42)).frame(width:60,height:4).frame(height:16)
+                }.buttonStyle(.plain).accessibilityLabel("Close player")
+                if wide {
+                    HStack(spacing: 36) {
+                        tabletArtwork(size: max(80, artSize))
+                        VStack(spacing: 18) {
+                            tabletLiveStatus
+                            tabletPlaybackControls
+                        }.frame(maxWidth: 480)
+                    }.padding(.horizontal, 32)
+                } else {
+                    tabletLiveStatus
+                    tabletArtwork(size: max(80, artSize))
+                    tabletPlaybackControls.frame(maxWidth: 520).padding(.horizontal, 24)
+                }
+            }.frame(maxWidth: .infinity).frame(minHeight: max(0, height - 24), alignment: wide ? .center : .top)
+                .padding(.bottom, 24)
+        }.scrollIndicators(.hidden)
+    }
     private func expandedPlayer(width:CGFloat,height:CGFloat,topInset:CGFloat) -> some View {
         let spacing: CGFloat = 2
         let contentSpacing: CGFloat = height < 750 ? 6 : 8
