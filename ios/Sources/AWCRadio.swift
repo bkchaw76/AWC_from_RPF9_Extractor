@@ -670,12 +670,17 @@ struct ContentView: View {
     private func time(_ seconds:Double)->String { let n=Int(max(0,min(seconds,864000)));return String(format:"%d:%02d",n/60,n%60) }
     private func expandedPlayer(width:CGFloat,height:CGFloat,topInset:CGFloat) -> some View {
         let spacing: CGFloat = 2
+        let contentSpacing: CGFloat = height < 750 ? 6 : 8
+        let contentWidth = min(width, 488)
+        let artworkSize = min(max(1, contentWidth - 48), max(80, min(height * 0.46, height - 390)))
+        let needsScroll = height < 510
         return ZStack {
             ZStack {
                 Color.clear
+                ScrollView {
                 VStack(spacing: spacing) {
                     Button { settle(false) } label: { Capsule().fill(Color.primary.opacity(0.42)).frame(width:60,height:4).frame(height:16) }.buttonStyle(.plain).accessibilityLabel("Close player").padding(.top,0)
-                    VStack(spacing: height < 750 ? 6 : 8) {
+                    VStack(spacing: contentSpacing) {
                         HStack {
                             Color.clear.frame(width:48,height:20).accessibilityHidden(true)
                             Spacer()
@@ -683,7 +688,7 @@ struct ContentView: View {
                             Spacer()
                             Color.clear.frame(width:48,height:48).accessibilityHidden(true)
                         }.buttonStyle(.plain)
-                        Button {r.toggleArt()} label:{artwork(currentArtwork,size:min(width-48,max(80, min(height*0.46, height-390)))).clipShape(RoundedRectangle(cornerRadius:24)).scaleEffect(r.playing ? 1.0 : 0.74).animation(.spring(response:0.42,dampingFraction:0.86),value:r.playing)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
+                        Button {r.toggleArt()} label:{artwork(currentArtwork,size:artworkSize).clipShape(RoundedRectangle(cornerRadius:24)).scaleEffect(r.playing ? 1.0 : 0.74).animation(.spring(response:0.42,dampingFraction:0.86),value:r.playing)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7).frame(height:34)
                         VStack(spacing: 2) {
                             Text(r.now?.displayTitle ?? "").font(.system(size:20,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.75).frame(height:25)
@@ -704,7 +709,9 @@ struct ContentView: View {
                         RoutePicker().frame(width:36,height:36)
                     }.padding(.horizontal,24).padding(.vertical,0).frame(maxWidth:440).frame(maxWidth:.infinity).fixedSize(horizontal:false,vertical:true)
                     Spacer(minLength:0)
-                }.frame(width:width,height:height,alignment:.top)
+                }.frame(width:width).frame(minHeight:height,alignment:.top)
+                }.scrollDisabled(!needsScroll)
+                .scrollIndicators(.hidden)
             }
 
         }
