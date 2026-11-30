@@ -338,12 +338,14 @@ struct ContentView: View {
     private func settle(_ open: Bool) { expanded = open }
     private var playerScreen: some View {
         GeometryReader { geo in
-            if UIDevice.current.userInterfaceIdiom == .pad {
-                tabletExpandedPlayer(width: geo.size.width, height: geo.size.height)
-            } else {
-                expandedPlayer(width: geo.size.width, height: geo.size.height, topInset: geo.safeAreaInsets.top)
+            Group {
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    tabletExpandedPlayer(width: geo.size.width, height: geo.size.height)
+                } else {
+                    expandedPlayer(width: geo.size.width, height: geo.size.height, topInset: geo.safeAreaInsets.top)
+                }
             }
-                .background { artworkGradient.ignoresSafeArea() }
+            .background { artworkGradient.ignoresSafeArea() }
         }
         .environment(\.colorScheme, .dark)
         .tint(.white)
