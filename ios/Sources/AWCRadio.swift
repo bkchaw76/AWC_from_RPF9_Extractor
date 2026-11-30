@@ -707,9 +707,13 @@ struct ContentView: View {
         let artSize = wide ? min(480, min(width * 0.43, height - 110)) : min(560, min(width - 64, max(80, height - 450)))
         return ScrollView {
             VStack(spacing: 16) {
-                Button { settle(false) } label: {
-                    Capsule().fill(Color.primary.opacity(0.42)).frame(width:60,height:4).frame(height:16)
-                }.buttonStyle(.plain).accessibilityLabel("Close player")
+                if !wide {
+                    Button { settle(false) } label: {
+                        Capsule().fill(Color.primary.opacity(0.42)).frame(width:60,height:4).frame(height:16)
+                    }.buttonStyle(.plain).accessibilityLabel("Close player")
+                } else {
+                    Color.clear.frame(height:16).accessibilityHidden(true)
+                }
                 if wide {
                     HStack(spacing: 36) {
                         tabletArtwork(size: max(80, artSize))
@@ -726,6 +730,15 @@ struct ContentView: View {
             }.frame(maxWidth: .infinity).frame(minHeight: max(0, height - 24), alignment: wide ? .center : .top)
                 .padding(.bottom, 24)
         }.scrollIndicators(.hidden)
+            .overlay(alignment: .top) {
+                if wide {
+                    Button { settle(false) } label: {
+                        Capsule().fill(Color.primary.opacity(0.42)).frame(width:60,height:4)
+                            .frame(width:100,height:24).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel("Close player")
+                        .padding(.top, 4)
+                }
+            }
     }
     private func expandedPlayer(width:CGFloat,height:CGFloat,topInset:CGFloat) -> some View {
         let spacing: CGFloat = 2
