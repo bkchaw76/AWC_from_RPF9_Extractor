@@ -81,9 +81,9 @@ final class ScoreMeter: @unchecked Sendable {
                     Unmanaged<ScoreMeter>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue().process(buffers, frames: Int(outFrames.pointee))
                 }
             })
-        var tap: Unmanaged<MTAudioProcessingTap>?
+        var tap: MTAudioProcessingTap?
         guard MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap) == noErr else { return nil }
-        return tap?.takeRetainedValue()
+        return tap
     }
 }
 struct ScoreMeterBars: View {
