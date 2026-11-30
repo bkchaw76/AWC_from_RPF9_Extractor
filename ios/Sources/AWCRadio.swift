@@ -205,7 +205,9 @@ struct Now: Codable {
         streamServer = u.host.map { host in host + (u.port.map { ":\($0)" } ?? "") } ?? ""
         recovery?.cancel(); recovery = nil
         watchdog?.cancel()
-        revision += 1; episode = nil; selected = s; now = nil; art = nil; artURL = nil
+        let retainArtwork = episode == nil && selected?.name == s.name
+        revision += 1; episode = nil; selected = s
+        if !retainArtwork { now = nil; art = nil; artURL = nil }
         UserDefaults.standard.set(s.name, forKey:"lastRadioStation")
         poll?.cancel(); player?.pause()
         do { try AVAudioSession.sharedInstance().setCategory(.playback,mode:.default); try AVAudioSession.sharedInstance().setActive(true) } catch { status = error.localizedDescription }
