@@ -39,7 +39,6 @@ struct Now: Codable {
     @AppStorage("codec") var codec = "mp3"
     @AppStorage("rate") var rate = 128
     @AppStorage("album") var album = true
-    @AppStorage("favorites") var favoriteJSON = "[]"
     @Published var password = ""
     @Published var djBoost = false
     @Published var djAvailable = false
@@ -132,7 +131,6 @@ struct Now: Codable {
     private var poll: Task<Void,Never>?
     private var revision = 0
     private var artURL: URL?
-    var favorites: [String] { (try? JSONDecoder().decode([String].self, from: Data(favoriteJSON.utf8))) ?? [] }
     init() {
         let q: [String:Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"AWCRadio",kSecAttrAccount as String:"server",kSecReturnData as String:true]
         var result: CFTypeRef?
@@ -302,7 +300,6 @@ struct Now: Codable {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
     func step(_ delta:Int) { if let episode, let show = shows.first(where:{$0.name == selected?.name}), let i = show.episodes.firstIndex(where:{$0.id == episode.id}) { let j = i+delta; if show.episodes.indices.contains(j) { playEpisode(show,show.episodes[j]) }; return }; guard !stations.isEmpty else { return }; let i = stations.firstIndex(where:{$0.name == selected?.name}) ?? 0; play(stations[(i+delta+stations.count)%stations.count]) }
-    func favorite() { guard let name = selected?.name else { return }; var f = favorites; if f.contains(name) { f.removeAll{$0 == name} } else { f.append(name) }; favoriteJSON = String(decoding:(try? JSONEncoder().encode(f)) ?? Data(),as:UTF8.self) }
 }
 struct RoutePicker: UIViewRepresentable {
     func makeUIView(context:Context) -> AVRoutePickerView { let v = AVRoutePickerView(); v.tintColor = .white; v.activeTintColor = .systemOrange; return v }
@@ -422,8 +419,8 @@ struct ContentView: View {
     private func artwork(_ image:UIImage?,size:CGFloat) -> some View {
         Group { if let image { Image(uiImage:image).resizable().scaledToFit() } else { Image(systemName:"radio").font(.system(size:size*0.35)).foregroundStyle(.secondary) } }.frame(width:size,height:size)
     }
-    private let navNames = ["Radio","Shows","Favorites","Search"]
-    private let navSymbols = ["dot.radiowaves.left.and.right","mic.fill","star.fill","magnifyingglass"]
+    private let navNames = ["Radio","Shows","Score","Search"]
+    private let navSymbols = ["dot.radiowaves.left.and.right","mic.fill","music.note.list","magnifyingglass"]
     @State private var navDragX: CGFloat?
     private func selectTab(_ name: String) {
         let changed = mainTab != name
@@ -501,9 +498,14 @@ struct ContentView: View {
                         Text("Talk Shows").font(.title2.bold()).foregroundStyle(.primary)
                         showGrid
                     }
+                } else if section == "Score" {
+                    VStack(alignment:.leading,spacing:12) {
+                        Text("Game Score").font(.title2.bold())
+                        Text("Score library is not connected yet.").foregroundStyle(.secondary)
+                    }.frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,160)
                 } else {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:137),spacing:12)],spacing:12) {
-                        ForEach(r.stations.filter{ (section != "Favorites" || r.favorites.contains($0.name)) && (section != "Search" || search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
+                        ForEach(r.stations.filter{ (section != "Search" || search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { s in
                             Button { r.play(s) } label: {
                                 VStack(spacing:9) { artwork(r.logos[s.name],size:90);Text(s.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.center) }.frame(maxWidth:.infinity).frame(height:150).background(r.selected?.name == s.name ? selectedTile : tile).clipShape(RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(r.selected?.name == s.name ? magenta : Color.primary.opacity(0.12)))
                             }.buttonStyle(.plain)
@@ -679,11 +681,7 @@ struct ContentView: View {
                             Spacer()
                             Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor)}}.buttonStyle(.plain)
                             Spacer()
-                            if r.episode == nil {
-                                Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(Color(red:1,green:0.81,blue:0.41)).frame(width:48,height:48)}
-                            } else {
-                                Color.clear.frame(width:48,height:48).accessibilityHidden(true)
-                            }
+                            Color.clear.frame(width:48,height:48).accessibilityHidden(true)
                         }.buttonStyle(.plain)
                         Button {r.toggleArt()} label:{artwork(currentArtwork,size:min(width-48,max(80, min(height*0.34, height-440)))).clipShape(RoundedRectangle(cornerRadius:24)).scaleEffect(r.playing ? 1.0 : 0.74).animation(.spring(response:0.42,dampingFraction:0.86),value:r.playing)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7)
