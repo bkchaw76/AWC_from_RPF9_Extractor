@@ -674,10 +674,10 @@ struct ContentView: View {
             ZStack {
                 Color.clear
                 VStack(spacing: spacing) {
-                    Button { settle(false) } label: { Capsule().fill(Color.primary.opacity(0.42)).frame(width:36,height:4).frame(height:24) }.buttonStyle(.plain).accessibilityLabel("Close player").padding(.top,8)
+                    Button { settle(false) } label: { Capsule().fill(Color.primary.opacity(0.42)).frame(width:60,height:4).frame(height:16) }.buttonStyle(.plain).accessibilityLabel("Close player").padding(.top,0)
                     VStack(spacing: height < 750 ? 8 : 14) {
                         HStack {
-                            Color.clear.frame(width:48,height:48).accessibilityHidden(true)
+                            Color.clear.frame(width:48,height:30).accessibilityHidden(true)
                             Spacer()
                             Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor)}}.buttonStyle(.plain)
                             Spacer()
