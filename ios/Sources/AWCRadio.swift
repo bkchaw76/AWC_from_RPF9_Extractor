@@ -683,7 +683,7 @@ struct ContentView: View {
                             Spacer()
                             Color.clear.frame(width:48,height:48).accessibilityHidden(true)
                         }.buttonStyle(.plain)
-                        Button {r.toggleArt()} label:{artwork(currentArtwork,size:min(width-48,max(80, min(height*0.34, height-440)))).clipShape(RoundedRectangle(cornerRadius:24)).scaleEffect(r.playing ? 1.0 : 0.74).animation(.spring(response:0.42,dampingFraction:0.86),value:r.playing)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
+                        Button {r.toggleArt()} label:{artwork(currentArtwork,size:min(width-48,max(80, min(height*0.46, height-390)))).clipShape(RoundedRectangle(cornerRadius:24)).scaleEffect(r.playing ? 1.0 : 0.74).animation(.spring(response:0.42,dampingFraction:0.86),value:r.playing)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7).frame(height:34)
                         VStack(spacing: 2) {
                             Text(r.now?.displayTitle ?? "").font(.system(size:20,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.75).frame(height:25)
