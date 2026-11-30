@@ -614,7 +614,7 @@ struct ContentView: View {
             } else {
                 ForEach(tracks) { track in
                     Button { if r.scoreTrack?.id == track.id { if r.playing { r.pause() } else { r.resume() } } else if let i = tracks.firstIndex(where:{$0.id == track.id}) { r.startScore(tracks,at:i) } } label: {
-                        HStack { Image(systemName:r.scoreTrack?.id == track.id && r.playing ? "waveform" : "music.note").foregroundStyle(magenta).frame(width:36); VStack(alignment:.leading) { Text(track.title).lineLimit(1); Text(track.collection).font(.caption).foregroundStyle(.secondary) }; Spacer(); Text(time(track.duration)).font(.caption).foregroundStyle(.secondary) }.padding(10)
+                        HStack { Group { if r.scoreTrack?.id == track.id && r.playing { Image(systemName:"waveform").symbolEffect(.variableColor.iterative,options:.repeating) } else { Image(systemName:"music.note") } }.foregroundStyle(magenta).frame(width:36); VStack(alignment:.leading) { Text(track.title).lineLimit(1); Text(track.collection).font(.caption).foregroundStyle(.secondary) }; Spacer(); Text(time(track.duration)).font(.caption).foregroundStyle(.secondary) }.padding(10)
                     }.buttonStyle(.plain)
                     Divider()
                 }
