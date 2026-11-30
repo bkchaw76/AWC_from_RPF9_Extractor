@@ -935,3 +935,49 @@ def set_dj_gain(request: Request, gain_db: int):
     return {"dj_gain_db": DJ_GAIN_DB}
 
 podcast_lock = threading.Lock()
+
+
+
+# On-demand score library; uses the existing remote authentication middleware.
+SCORE_ROOT = GAME / "Score"
+
+def score_tracks():
+    try:
+        tracks = json.loads((SCORE_ROOT / "catalog.json").read_text(encoding="utf-8"))["tracks"]
+        if not isinstance(tracks, dict):
+            raise ValueError("Invalid score catalogue")
+        return tracks
+    except (OSError, ValueError, KeyError, TypeError):
+        raise HTTPException(503, "Score catalogue unavailable")
+
+@app.get("/api/score/catalog")
+def score_catalog():
+    tracks = score_tracks()
+    return {"tracks": [
+        {k: t[k] for k in ("id", "title", "category", "collection", "duration")}
+        for t in tracks.values()
+    ]}
+
+@app.get("/api/score/categories")
+def score_categories():
+    categories = {}
+    for t in score_tracks().values():
+        collections = categories.setdefault(t["category"], {})
+        collections[t["collection"]] = collections.get(t["collection"], 0) + 1
+    return {"categories": [
+        {"name": name, "count": sum(collections.values()),
+         "collections": [{"name": c, "count": n} for c, n in sorted(collections.items())]}
+        for name, collections in sorted(categories.items())
+    ]}
+
+@app.get("/api/score/stream/{track_id}")
+@app.head("/api/score/stream/{track_id}")
+def score_stream(track_id: str):
+    track = score_tracks().get(track_id)
+    if track is None:
+        raise HTTPException(404, "Score track not found")
+    root = SCORE_ROOT.resolve()
+    path = (root / track["file"]).resolve()
+    if not path.is_relative_to(root) or path.suffix.lower() != ".m4a" or not path.is_file():
+        raise HTTPException(404, "Score audio unavailable")
+    return FileResponse(path, media_type="audio/mp4", headers={"Cache-Control": "private, no-store"})
