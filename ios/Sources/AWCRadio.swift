@@ -88,7 +88,7 @@ struct Now: Codable {
     @Published var streamRoute = "Not connected"
     @Published var streamServer = ""
     var streamDiagnostics: String {
-        healthDetail + "\n\nConnection: " + streamRoute + (streamServer.isEmpty ? "" : "\nServer: " + streamServer)
+        healthDetail + "\nFormat: " + codec.uppercased() + "\nBitrate: " + String(rate) + " kbps" + "\n\nConnection: " + streamRoute + (streamServer.isEmpty ? "" : "\nServer: " + streamServer)
     }
     private var recovery: Task<Void,Never>?
     private var lastRecovery = Date.distantPast
@@ -677,7 +677,7 @@ struct ContentView: View {
                         HStack {
                             Color.clear.frame(width:48,height:48).accessibilityHidden(true)
                             Spacer()
-                            Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor);Text(r.codec.uppercased()+" · "+String(r.rate)+" kbps").font(.caption).foregroundStyle(Color(red:0.91,green:0.68,blue:0.38))}}.buttonStyle(.plain)
+                            Button {diagnostics=true} label:{VStack(spacing:6){HStack(spacing:8){if r.health>0 {HStack(alignment:.bottom,spacing:4){ForEach(0..<3){i in RoundedRectangle(cornerRadius:1).fill(i<r.health ? healthColor : Color.gray.opacity(0.25)).frame(width:14,height:CGFloat(4+i*4))}};Text("LIVE")} else {Text("OFFLINE")}}.foregroundStyle(healthColor)}}.buttonStyle(.plain)
                             Spacer()
                             if r.episode == nil {
                                 Button {r.favorite()} label:{Image(systemName:r.favorites.contains(r.selected?.name ?? "") ? "star.fill":"star").font(.system(size:25,weight:.medium)).foregroundStyle(Color(red:1,green:0.81,blue:0.41)).frame(width:48,height:48)}
