@@ -649,7 +649,9 @@ struct ContentView: View {
         .onChange(of:currentArtwork) { image in updateArtworkTint(image) }
         .task { await r.connect() }
         .task { while !Task.isCancelled { r.checkHealth();try? await Task.sleep(nanoseconds:1_000_000_000) } }
-        .sheet(isPresented:$settings){settingsView}
+        .sheet(isPresented:$settings){
+            settingsView.preferredColorScheme(chosenScheme)
+        }
 
     }
     private func time(_ seconds:Double)->String { let n=Int(max(0,min(seconds,864000)));return String(format:"%d:%02d",n/60,n%60) }
