@@ -370,10 +370,11 @@ struct ContentView: View {
     private var tile: Color { dark ? Color(red:0.125,green:0.125,blue:0.141) : .white }
     private var selectedTile: Color { dark ? Color(red:0.22,green:0.12,blue:0.20) : Color(red:1,green:0.89,blue:0.96) }
     @State private var artworkTint = Color(red:224.0/255,green:64.0/255,blue:176.0/255)
+    @State private var artworkSecondaryTint = Color(red:0.25,green:0.13,blue:0.23)
     private var currentArtwork: UIImage? { (r.episode != nil || r.now?.isMusic == true ? r.art : nil) ?? r.selected.flatMap{r.logos[$0.name]} }
     private func updateArtworkTint(_ image: UIImage?) {
         let fallback = Color(red:224.0/255,green:64.0/255,blue:176.0/255)
-        guard let cg = image?.cgImage else { artworkTint = fallback; return }
+        guard let cg = image?.cgImage else { artworkTint = fallback; artworkSecondaryTint = Color(red:0.25,green:0.13,blue:0.23); return }
         let side = 24
         var pixels = [UInt8](repeating:0,count:side*side*4)
         let sampled = pixels.withUnsafeMutableBytes { bytes -> Bool in
@@ -382,7 +383,7 @@ struct ContentView: View {
             ctx.draw(cg,in:CGRect(x:0,y:0,width:side,height:side))
             return true
         }
-        guard sampled else { artworkTint = fallback; return }
+        guard sampled else { artworkTint = fallback; artworkSecondaryTint = Color(red:0.25,green:0.13,blue:0.23); return }
         var bins = [Int:(weight:Double,r:Double,g:Double,b:Double)]()
         for i in stride(from:0,to:pixels.count,by:4) {
             let alpha = Double(pixels[i+3])/255
@@ -398,14 +399,24 @@ struct ContentView: View {
             let old = bins[key] ?? (weight:0,r:0,g:0,b:0)
             bins[key] = (old.weight+weight,old.r+red*weight,old.g+green*weight,old.b+blue*weight)
         }
-        guard let best = bins.values.max(by:{$0.weight < $1.weight}), best.weight > 0 else { artworkTint = fallback; return }
-        let tint = Color(red:best.r/best.weight,green:best.g/best.weight,blue:best.b/best.weight)
-        withAnimation(.easeInOut(duration:0.45)) { artworkTint = tint }
+        guard let best = bins.values.max(by:{$0.weight < $1.weight}), best.weight > 0 else { artworkTint = fallback; artworkSecondaryTint = Color(red:0.25,green:0.13,blue:0.23); return }
+        func shaded(_ red: Double, _ green: Double, _ blue: Double, level: Double) -> Color {
+            let hi = max(0.001,max(red,max(green,blue)))
+            return Color(red:0.07 + level * red/hi,green:0.07 + level * green/hi,blue:0.07 + level * blue/hi)
+        }
+        let red = best.r/best.weight, green = best.g/best.weight, blue = best.b/best.weight
+        let tint = shaded(red,green,blue,level:0.43)
+        let alternate = bins.values.filter { item in
+            let dr = item.r/item.weight-red, dg = item.g/item.weight-green, db = item.b/item.weight-blue
+            return dr*dr+dg*dg+db*db > 0.09
+        }.max(by:{$0.weight < $1.weight})
+        let secondary = alternate.map { shaded($0.r/$0.weight,$0.g/$0.weight,$0.b/$0.weight,level:0.26) } ?? shaded(red,green,blue,level:0.26)
+        withAnimation(.easeInOut(duration:0.45)) { artworkTint = tint; artworkSecondaryTint = secondary }
     }
     private var artworkGradient: some View {
         ZStack {
-            Color(red:0.055,green:0.055,blue:0.075)
-            LinearGradient(colors:[artworkTint.opacity(0.58),artworkTint.opacity(0.36),artworkTint.opacity(0.16)],startPoint:.top,endPoint:.bottom)
+            LinearGradient(colors:[artworkTint,artworkSecondaryTint],startPoint:.topLeading,endPoint:.bottomTrailing)
+            RadialGradient(colors:[artworkTint.opacity(0.65),.clear],center:.topTrailing,startRadius:0,endRadius:480)
         }
     }
     private func artwork(_ image:UIImage?,size:CGFloat) -> some View {
