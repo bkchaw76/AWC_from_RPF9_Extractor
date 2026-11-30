@@ -683,7 +683,7 @@ struct ContentView: View {
                         }
                         HStack(spacing:32){
                             Button {r.step(-1)} label:{Image(systemName:"backward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
-                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "pause.fill":"play.fill").font(.system(size:30)).frame(width:76,height:76).background(Color.white).foregroundStyle(Color.black).clipShape(Circle())}
+                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "stop.fill":"play.fill").font(.system(size:44,weight:.semibold)).foregroundStyle(Color.white).frame(width:76,height:76).contentShape(Rectangle())}.accessibilityLabel(r.playing ? "Stop" : "Play")
                             Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
                         }.buttonStyle(.plain).padding(.bottom,4)
                         Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");TimelineView(.periodic(from: sleepDeadline.map { $0.addingTimeInterval(-5400) } ?? .now, by: 60)) { _ in Text(sleepLabel(at: Date())).monospacedDigit() }.id(sleepDeadline)}.frame(maxWidth:.infinity).padding(10).contentShape(Rectangle()).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
