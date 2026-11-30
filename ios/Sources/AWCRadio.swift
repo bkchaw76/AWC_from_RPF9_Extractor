@@ -685,7 +685,7 @@ struct ContentView: View {
                                 Color.clear.frame(width:48,height:48).accessibilityHidden(true)
                             }
                         }.buttonStyle(.plain)
-                        Button {r.toggleArt()} label:{artwork(currentArtwork,size:min(width-48,max(80, min(height*0.34, height-440)))).clipShape(RoundedRectangle(cornerRadius:24))}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
+                        Button {r.toggleArt()} label:{artwork(currentArtwork,size:min(width-48,max(80, min(height*0.34, height-440)))).clipShape(RoundedRectangle(cornerRadius:24)).scaleEffect(r.playing ? 1.0 : 0.74).animation(.spring(response:0.42,dampingFraction:0.86),value:r.playing)}.buttonStyle(.plain).accessibilityLabel("Switch artwork")
                         Text(r.selected?.name ?? "").font(.system(size:28,weight:.regular)).lineLimit(1).minimumScaleFactor(0.7)
                         VStack(spacing: 3) {
                             Text(r.now?.displayTitle ?? "").font(.system(size:26,weight:.bold)).bold().multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
@@ -698,7 +698,7 @@ struct ContentView: View {
                         }
                         HStack(spacing:32){
                             Button {r.step(-1)} label:{Image(systemName:"backward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
-                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "stop.fill":"play.fill").font(.system(size:44,weight:.semibold)).foregroundStyle(Color.white).frame(width:76,height:76).contentShape(Rectangle())}.accessibilityLabel(r.playing ? "Stop" : "Play")
+                            Button {if r.playing {r.pause()} else {r.resume()}} label:{Image(systemName:r.playing ? "stop.fill":"play.fill").font(.system(size:44,weight:.semibold)).foregroundStyle(Color.white).contentTransition(.symbolEffect(.replace)).animation(.easeInOut(duration:0.22),value:r.playing).frame(width:76,height:76).contentShape(Rectangle())}.accessibilityLabel(r.playing ? "Stop" : "Play")
                             Button {r.step(1)} label:{Image(systemName:"forward.end.fill").font(.system(size:25,weight:.medium)).frame(width:60,height:60)}
                         }.buttonStyle(.plain).padding(.bottom,4)
                         Button {sleepMenu=true} label:{HStack(spacing:8){Image(systemName:"timer");TimelineView(.periodic(from: sleepDeadline.map { $0.addingTimeInterval(-5400) } ?? .now, by: 60)) { _ in Text(sleepLabel(at: Date())).monospacedDigit() }.id(sleepDeadline)}.frame(maxWidth:.infinity).padding(10).contentShape(Rectangle()).modifier(RadioGlass(radius:16,tint:.clear))}.buttonStyle(.plain)
