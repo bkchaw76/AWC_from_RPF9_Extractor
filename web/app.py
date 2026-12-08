@@ -211,8 +211,35 @@ def current_item(sched, now):
     with schedule_lock:
         return sched.items_from(now, 1)[0]
 
+def core2_thumbnail(path, size, fmt):
+    """Opt-in thumbnails; never modify the original image."""
+    from PIL import Image, ImageOps
+    from tempfile import NamedTemporaryFile
+    path = Path(path)
+    stat = path.stat()
+    key = hashlib.sha256(f"{path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:{size}:{fmt}:v1".encode()).hexdigest()
+    directory = Path(os.environ["APPDATA"]) / "core2-thumbnails"
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / (key + (".jpg" if fmt == "JPEG" else ".png"))
+    if not target.is_file():
+        temp = None
+        try:
+            with Image.open(path) as source:
+                image = ImageOps.exif_transpose(source).convert("RGB" if fmt == "JPEG" else "RGBA")
+                image = ImageOps.contain(image, (size, size), Image.Resampling.LANCZOS)
+                canvas = Image.new(image.mode, (size, size), (0,0,0) if fmt == "JPEG" else (0,0,0,0))
+                canvas.paste(image, ((size-image.width)//2, (size-image.height)//2))
+                with NamedTemporaryFile(dir=directory, delete=False) as f:
+                    temp = Path(f.name)
+                    canvas.save(f, format=fmt, **({"quality":80,"optimize":True} if fmt == "JPEG" else {"optimize":True}))
+                os.replace(temp, target)
+        finally:
+            if temp is not None:
+                temp.unlink(missing_ok=True)
+    return target
+
 @app.get("/api/logo/{name}")
-def logo(name: str):
+def logo(name: str, size: int = 0):
     with state_lock:
         idx = state["index"]
     if idx is None:
@@ -222,6 +249,10 @@ def logo(name: str):
     path = icons.icon_path(name)
     if not path:
         raise HTTPException(404, "Logo not found")
+    if size not in (0, 128):
+        raise HTTPException(400, "Unsupported logo size")
+    if size:
+        path = core2_thumbnail(path, size, "PNG")
     return FileResponse(path, media_type="image/png")
 
 # Artwork lookups are independent of the streaming pipeline.
@@ -396,12 +427,16 @@ def album_art(title, artist):
             art_pool.submit(fetch_art,title,artist,key)
     return None
 @app.get("/api/artwork/{key}")
-def artwork(key: str):
+def artwork(key: str, size: int = 0):
     if len(key)!=64 or any(c not in "0123456789abcdef" for c in key):
         raise HTTPException(404)
     path = art_dir / (key+".jpg")
     if not path.is_file():
         raise HTTPException(404)
+    if size not in (0, 160):
+        raise HTTPException(400, "Unsupported artwork size")
+    if size:
+        path = core2_thumbnail(path, size, "JPEG")
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control":"private, max-age=86400"})
 
 # Bulk artwork management: single rate-limited worker, persistent results.
