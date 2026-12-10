@@ -862,6 +862,8 @@ def udp_now_playing(name):
         art = udp_album_artwork(name, title, artist)
     else:
         udp_artwork_status.pop(name, None)
+    if kind != "song" and not title:
+        title = kind
     return title, artist, (start, kind, segment[0] if segment else None), min(delay, 3.0), art
 
 

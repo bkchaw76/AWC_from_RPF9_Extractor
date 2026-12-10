@@ -118,3 +118,15 @@ class UdpArtworkLookupTest(unittest.IsolatedAsyncioTestCase):
         singapore_radio._now[SG] = ("News Bulletin", "", time.monotonic())
         self.assertIsNone(app.udp_now_playing(SG)[4])
         self.submit.assert_called_once()
+
+    def test_untitled_programmes_use_existing_display_label(self):
+        for kind in ("talk", "ad", "news", "jingle"):
+            with self.subTest(kind=kind):
+                self.programme(kind, title="", artist="")
+                title, artist, _, _, art = app.udp_now_playing(GTA)
+                self.assertEqual((title, artist, art), (kind, "", None))
+        self.programme("talk", title="Ask Dr. Nita", artist="")
+        self.assertEqual(app.udp_now_playing(GTA)[:2], ("Ask Dr. Nita", ""))
+        self.programme("song", title="", artist="")
+        self.assertEqual(app.udp_now_playing(GTA)[:2], ("", ""))
+        self.submit.assert_not_called()
