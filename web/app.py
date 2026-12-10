@@ -332,6 +332,7 @@ def art_norm(value):
 from opencc import OpenCC
 art_simplify = OpenCC("t2s")
 art_traditional = OpenCC("s2t")
+art_taiwan = OpenCC("s2tw")
 def has_han(value):
     return any("\u3400" <= ch <= "\u9fff" or "\U00020000" <= ch <= "\U000323af" for ch in value)
 def art_match_norm(value):
@@ -383,11 +384,11 @@ def art_search_queries(title, artist):
         aliases = bilingual_artist_variants(part)
         names.append(next((n for n in aliases if has_han(n)), part))
         latin_names.append(next((n for n in aliases if not has_han(n)), part))
-    chinese = art_traditional.convert(" ".join(names)+" "+title)
+    chinese = art_taiwan.convert(" ".join(names)+" "+title)
     simplified = art_simplify.convert(chinese)
-    latin = art_traditional.convert(" ".join(latin_names)+" "+title)
+    latin = art_taiwan.convert(" ".join(latin_names)+" "+title)
     seen = set()
-    for query, country in ((chinese,"TW"),(simplified,"SG"),(chinese,"HK"),(latin,"TW"),(latin,"SG"),(art_traditional.convert(term),"TW"),(chinese,"US")):
+    for query, country in ((chinese,"TW"),(simplified,"SG"),(chinese,"HK"),(latin,"TW"),(latin,"SG"),(art_taiwan.convert(term),"TW"),(chinese,"US")):
         pair = (query,country)
         if pair not in seen:
             seen.add(pair)
@@ -491,6 +492,8 @@ def fetch_art(title, artist, key):
         chinese_expected = chinese_credit_aliases(artist) if has_han(artist) else None
         print(f"[ART] artist match keys={sorted(wanted_artists)!r}", flush=True)
         wanted_title = match_title(title)
+        if wanted_title == "superstar" and match_artist(artist) == "a2osoul":
+            wanted_artists.add(match_artist("A2O & A2O SOUL"))
         # Require matching title and full artist credit, including featured credits
         # carried in the catalogue track name. Never accept title-only matches.
         for term, country in art_search_queries(title, artist):
@@ -521,6 +524,8 @@ def fetch_art(title, artist, key):
                 collection = item.get("collectionName","").casefold()
                 compilation = bool(re.search(r"greatest hits|best of|collection|anthology|various artists|essential",collection))
                 matches.append((compilation,item.get("releaseDate") or "9999",item))
+            if not title_matches:
+                print(f"[ART] candidate titles country={country}: {[(item.get('trackName', ''), item.get('artistName', '')) for item in results[:10]]!r}", flush=True)
             print(f"[ART] country={country} title_matches={title_matches} full_matches={len(matches)}", flush=True)
             for _,_,item in sorted(matches,key=lambda x:(x[0],x[1])):
                 url = item.get("artworkUrl100","").replace("100x100bb","600x600bb")
