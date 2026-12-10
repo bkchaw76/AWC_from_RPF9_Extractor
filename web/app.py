@@ -329,17 +329,38 @@ art_misses = {}
 art_dir = Path(os.environ["APPDATA"]) / "album-art"
 def art_norm(value):
     return "".join(c for c in unicodedata.normalize("NFKC", value).casefold() if c.isalnum())
+from opencc import OpenCC
+art_simplify = OpenCC("t2s")
+art_traditional = OpenCC("s2t")
+def has_han(value):
+    return any("\u3400" <= ch <= "\u9fff" or "\U00020000" <= ch <= "\U000323af" for ch in value)
+def art_match_norm(value):
+    return art_norm(art_simplify.convert(value)) if has_han(value) else art_norm(value)
+def art_search_queries(title, artist):
+    term = artist+" "+title
+    if not has_han(term):
+        yield from ((term, country) for country in ("SG","US"))
+        return
+    traditional = art_traditional.convert(term)
+    simplified = art_simplify.convert(term)
+    seen = set()
+    for country, terms in (("SG",(term,traditional,simplified)),("TW",(traditional,term,simplified)),("HK",(traditional,term,simplified)),("US",(term,traditional,simplified))):
+        for query in terms:
+            pair = (query,country)
+            if pair not in seen:
+                seen.add(pair)
+                yield pair
 def art_key(title, artist):
     return hashlib.sha256((art_norm(title)+"|"+art_norm(artist)).encode()).hexdigest()
 import re
 def match_artist(value):
     value = unicodedata.normalize("NFKC", value).casefold()
     value = re.sub(r"\b(?:and|with|featuring|feat|ft)\b\.?|&|,", " ", value)
-    return art_norm(value)
+    return art_match_norm(value)
 def match_title(value):
     value = re.sub(r"\s*[\(\[]\s*(?:feat\.?|ft\.?|featuring)\s+[^)\]]+[)\]]", "", value, flags=re.I)
     value = re.sub(r"\s*(?:[-–—]\s*|[\(\[]\s*)(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?\s*[)\]]?\s*$", "", value, flags=re.I)
-    return art_norm(value)
+    return art_match_norm(value)
 art_last_query = 0.0
 art_errors = set()
 def search_art(term, country):
@@ -424,9 +445,9 @@ def fetch_art(title, artist, key):
         wanted_title = match_title(title)
         # Require matching title and full artist credit, including featured credits
         # carried in the catalogue track name. Never accept title-only matches.
-        for country in ("SG","US"):
+        for term, country in art_search_queries(title, artist):
             try:
-                results = search_art(artist+" "+title,country)
+                results = search_art(term,country)
             except Exception:
                 failed = True
                 continue
