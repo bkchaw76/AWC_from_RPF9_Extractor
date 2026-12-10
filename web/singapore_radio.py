@@ -10,16 +10,8 @@ MOUNTS = {
     "CLASS 95": "CLASS95AAC",
     "GOLD 905": "GOLD905AAC",
     "987": "987FMAAC",
-    "CNA938": "CNA938AAC",
     "Symphony 924": "SYMPHONY924AAC",
-    "Kiss92": "KISS92AAC",
-    "ONE FM 91.3": "ONEFMAAC",
-    "MONEY FM 89.3": "MONEYFMAAC",
     "YES 933": "YES933AAC",
-    "LOVE 972": "LOVE972AAC",
-    "CAPITAL 958": "CAPITAL958AAC",
-    "UFM 100.3": "UFM1003AAC",
-    "96.3 HAO FM": "HAO963AAC",
 }
 _lock = threading.Lock()
 _now = {}
