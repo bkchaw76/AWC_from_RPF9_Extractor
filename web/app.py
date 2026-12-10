@@ -437,6 +437,7 @@ def lookup_override_art(title, artist, key):
                     return True
     return False
 def fetch_art(title, artist, key):
+    print(f"[ART] start title={title!r} artist={artist!r}", flush=True)
     failed = False
     try:
         if (art_dir/(key+".jpg")).is_file():
@@ -447,15 +448,20 @@ def fetch_art(title, artist, key):
         # carried in the catalogue track name. Never accept title-only matches.
         for term, country in art_search_queries(title, artist):
             try:
+                print(f"[ART] search country={country} term={term!r}", flush=True)
                 results = search_art(term,country)
-            except Exception:
+                print(f"[ART] results country={country} count={len(results)}", flush=True)
+            except Exception as exc:
+                print(f"[ART] search error country={country}: {exc!r}", flush=True)
                 failed = True
                 continue
             matches = []
+            title_matches = 0
             for item in results:
                 track_name = item.get("trackName","")
                 if match_title(track_name)!=wanted_title:
                     continue
+                title_matches += 1
                 credited = item.get("artistName","")
                 featured = re.search(r"[\(\[]\s*(?:feat\.?|ft\.?|featuring)\s+([^)\]]+)",track_name,re.I)
                 if match_artist(credited)!=wanted_artist and (not featured or match_artist(credited+" "+featured.group(1))!=wanted_artist):
@@ -463,6 +469,7 @@ def fetch_art(title, artist, key):
                 collection = item.get("collectionName","").casefold()
                 compilation = bool(re.search(r"greatest hits|best of|collection|anthology|various artists|essential",collection))
                 matches.append((compilation,item.get("releaseDate") or "9999",item))
+            print(f"[ART] country={country} title_matches={title_matches} full_matches={len(matches)}", flush=True)
             for _,_,item in sorted(matches,key=lambda x:(x[0],x[1])):
                 url = item.get("artworkUrl100","").replace("100x100bb","600x600bb")
                 parsed = urlparse(url)
@@ -477,8 +484,10 @@ def fetch_art(title, artist, key):
                     tmp = art_dir/(key+".tmp")
                     tmp.write_bytes(data)
                     os.replace(tmp,art_dir/(key+".jpg"))
+                    print(f"[ART] downloaded country={country} track={item.get('trackName')!r} artist={item.get('artistName')!r}", flush=True)
                     return
-                except Exception:
+                except Exception as exc:
+                    print(f"[ART] download error: {exc!r}", flush=True)
                     failed = True
                     continue
         try:
@@ -486,10 +495,13 @@ def fetch_art(title, artist, key):
                 return
         except Exception:
             failed = True
+        print("[ART] trying MusicBrainz fallback", flush=True)
         fallback_art(title,artist,key)
-    except Exception:
+    except Exception as exc:
+        print(f"[ART] lookup error: {exc!r}", flush=True)
         failed = True
     finally:
+        print(f"[ART] finish title={title!r} artist={artist!r} cached={(art_dir/(key+'.jpg')).is_file()} error={failed}", flush=True)
         with art_lock:
             if failed and not (art_dir/(key+".jpg")).exists():
                 art_errors.add(key)
