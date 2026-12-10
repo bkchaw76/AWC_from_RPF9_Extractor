@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 python3-venv python3-tk ffmpeg ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/*
 RUN python3 -m venv --system-site-packages /opt/venv
-RUN /opt/venv/bin/pip install --no-cache-dir "fastapi>=0.115,<1" "uvicorn>=0.30,<1" "pillow>=10,<13"
+RUN /opt/venv/bin/pip install --no-cache-dir "fastapi>=0.115,<1" "uvicorn>=0.30,<1" "pillow>=10,<13" "opencc-python-reimplemented==0.1.7"
 ENV PATH="/opt/venv/bin:$PATH"
 WORKDIR /app
 COPY extractor /app/extractor
