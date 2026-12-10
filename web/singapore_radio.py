@@ -45,7 +45,7 @@ def _metadata(name, data):
         return
     value = raw.split(marker, 1)[1].split("';", 1)[0].strip()
     artist, sep, title = value.partition(" - ")
-    pair = (title.strip(), artist.strip()) if sep else (value, "")
+    pair = (title.strip() if sep else "", artist.strip() if sep else "")
     with _lock:
         previous = _now.get(name, ("", "", 0))
         now = time.monotonic()

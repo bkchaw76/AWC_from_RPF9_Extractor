@@ -23,7 +23,6 @@ from web import singapore_radio
 from web.udp_metadata import MetadataPublisher
 from awc_radio import SHAPES, segment_at
 from awc_radio import Schedule, load_index, make_index, cache_dir, extract_track, _tkey, credits_cache_path
-from web.programme_metadata import active_programme_items, programme_kind, programme_metadata
 
 GAME = Path(os.getenv("GAME_DIR", "/game"))
 RPF = GAME / "audio.rpf"
@@ -801,6 +800,12 @@ def bulk_export(request: Request):
 def artwork_manager():
     return FileResponse(ROOT / "web/static/artwork.html")
 
+def current_track_text(track, segment):
+    if segment and segment[1]:
+        return segment[1], segment[2]
+    return track.get("title", ""), track.get("artist", "")
+
+
 udp_artwork_status = {}
 
 
@@ -846,13 +851,18 @@ def udp_now_playing(name):
         raise LookupError(name) from exc
     now = time.time()
     with schedule_lock:
-        metadata = programme_metadata(sched, now, DJ)
+        current, following = sched.items_from(now, 2)
+    start, end, kind, track, _, _ = current
+    segment = segment_at(track, max(0, now - start))
+    title, artist = current_track_text(track, segment)
+    boundaries = [end, following[0], *(start + part[0] for part in track.get("m", ()))]
+    delay = min((boundary - now for boundary in boundaries if boundary > now), default=1.0)
     art = None
-    if metadata.kind == "song" and metadata.title and metadata.artist:
-        art = udp_album_artwork(name, metadata.title, metadata.artist)
+    if kind == "song" and title and artist:
+        art = udp_album_artwork(name, title, artist)
     else:
         udp_artwork_status.pop(name, None)
-    return metadata.title, metadata.artist, metadata.identity, min(metadata.delay, 3.0), art
+    return title, artist, (start, kind, segment[0] if segment else None), min(delay, 3.0), art
 
 
 @app.get("/api/stations/{name}/now")
@@ -862,31 +872,30 @@ def now_playing(name: str):
     idx, sched = station(name)
     now = time.time()
     with schedule_lock:
-        metadata = programme_metadata(sched, now, DJ)
         upcoming = sched.items_from(now, 40)
-    start, end, _, track, _, _ = upcoming[0]
-    kind = programme_kind(sched, upcoming[0])
+    start, end, kind, track, _, _ = upcoming[0]
+    seg = segment_at(track, max(0, now-start))
     next_song = None
     for part in track.get("m", []):
         if kind == "song" and now < start + part[0] < end and part[1]:
             next_song = {"title": part[1], "artist": part[2]}
             break
     if next_song is None:
-        for item in upcoming[1:]:
-            if programme_kind(sched, item) != "song":
+        for a, b, k, tr, _, _ in upcoming[1:]:
+            if k != "song":
                 continue
-            tr = item[3]
             first = segment_at(tr, 0)
             title = (first[1] if first and first[1] else tr.get("title", ""))
             artist = (first[2] if first and first[1] else tr.get("artist", ""))
             if title:
                 next_song = {"title": title, "artist": artist}
                 break
-    art = album_art(metadata.title, metadata.artist) if metadata.kind == "song" else None
+    title, artist = current_track_text(track, seg)
+    art = album_art(title, artist) if kind == "song" else None
     if next_song:
         album_art(next_song["title"], next_song["artist"])
-    return {"station": name, "kind": metadata.kind, "title": metadata.title, "artist": metadata.artist,
-            "start": metadata.start, "end": metadata.end, "next_song": next_song, "artwork": art}
+    return {"station": name, "kind": kind, "title": title, "artist": artist,
+            "start": start, "end": end, "next_song": next_song, "artwork": art}
 
 def track_file(idx, tr):
     dest = Path(cache_dir()) / ("r_" + _tkey(tr) + ".opus")
@@ -904,8 +913,17 @@ def track_file(idx, tr):
 
 def programme_window(sched, now):
     with schedule_lock:
-        following, active = active_programme_items(sched, now)
-        end = min(following[0], *(x[1] for x in active))
+        items = sched.items_from(now, 2)
+        active = [items[0]]
+        at = items[0][0]
+        for _ in range(2):
+            prev = sched.items_from(at - .001, 1)[0]
+            if prev[0] >= at:
+                break
+            if prev[1] > now:
+                active.append(prev)
+            at = prev[0]
+        end = min(items[1][0], *(x[1] for x in active))
         if end <= now:
             return end, []
         plan = [(item, sched.voices(item) if DJ else [], sched.bed_of(item),
