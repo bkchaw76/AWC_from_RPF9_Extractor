@@ -6,10 +6,13 @@ import os
 import subprocess
 import sys
 import threading
+import tempfile
 import time
+import zipfile
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse, HTMLResponse, RedirectResponse, JSONResponse
+from PIL import Image
 import base64, hashlib, hmac, secrets
 from urllib.parse import parse_qs
 
@@ -395,18 +398,56 @@ def album_art(title, artist):
             art_pending.add(key)
             art_pool.submit(fetch_art,title,artist,key)
     return None
+# Bound the number of locks while allowing different covers to resize in parallel.
+artwork_variant_locks = tuple(threading.Lock() for _ in range(64))
+
+
+def artwork_thumbnail(source, key):
+    with artwork_variant_locks[int(key[:2], 16) % len(artwork_variant_locks)]:
+        with source.open("rb") as original:
+            stat = os.fstat(original.fileno())
+            directory = source.parent / "variants" / "240"
+            variant = directory / f"{key}-{stat.st_mtime_ns}-{stat.st_size}.jpg"
+            if variant.is_file():
+                return variant
+            directory.mkdir(parents=True, exist_ok=True)
+            # Each process owns its temporary file. Readers see only complete JPEGs.
+            temporary = None
+            try:
+                with Image.open(original, formats=["JPEG"]) as image:
+                    image.thumbnail((240, 240), Image.Resampling.LANCZOS)
+                    with tempfile.NamedTemporaryFile(dir=directory, delete=False) as output:
+                        temporary = Path(output.name)
+                        image.convert("RGB").save(output, "JPEG", quality=85)
+                os.replace(temporary, variant)
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
+            return variant
+
+
 @app.get("/api/artwork/{key}")
-def artwork(key: str):
+def artwork(key: str, request: Request):
     if len(key)!=64 or any(c not in "0123456789abcdef" for c in key):
         raise HTTPException(404)
+    sizes = request.query_params.getlist("size")
+    if sizes and sizes != ["240"]:
+        raise HTTPException(422, "size must be 240")
     path = art_dir / (key+".jpg")
     if not path.is_file():
         raise HTTPException(404)
-    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control":"private, max-age=86400"})
+    headers = {"Cache-Control":"private, max-age=86400"}
+    if sizes:
+        try:
+            path = artwork_thumbnail(path, key)
+        except FileNotFoundError:
+            raise HTTPException(404) from None
+        except (OSError, Image.DecompressionBombError) as exc:
+            raise HTTPException(500, "Artwork thumbnail unavailable") from exc
+        headers["X-AWC-Artwork-Size"] = "240"
+    return FileResponse(path, media_type="image/jpeg", headers=headers)
 
 # Bulk artwork management: single rate-limited worker, persistent results.
-from PIL import Image
-import zipfile, tempfile
 bulk_lock = threading.Lock()
 bulk_state = {"running": False, "station": "all", "processed": 0, "total": 0}
 bulk_pause = threading.Event()
