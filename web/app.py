@@ -336,20 +336,45 @@ def has_han(value):
     return any("\u3400" <= ch <= "\u9fff" or "\U00020000" <= ch <= "\U000323af" for ch in value)
 def art_match_norm(value):
     return art_norm(art_simplify.convert(value)) if has_han(value) else art_norm(value)
+def bilingual_artist_variants(artist):
+    # Only split a single contiguous Latin name and a single Han name.
+    # Do not split collaborations or arbitrary mixed-script credits.
+    value = unicodedata.normalize("NFKC", artist).strip()
+    han = r"[\u3400-\u9fff\U00020000-\U000323af]{2,8}"
+    latin = r"[A-Za-z]+(?:[ .'-]+[A-Za-z]+)*"
+    match = re.fullmatch(r"("+latin+r")\s+("+han+r")", value)
+    if match:
+        english, chinese = match.groups()
+    else:
+        match = re.fullmatch(r"("+han+r")\s+("+latin+r")", value)
+        if not match:
+            return ()
+        chinese, english = match.groups()
+    if re.search(r"\b(?:and|with|feat|featuring|ft)\b", english, re.I):
+        return ()
+    names = [art_traditional.convert(chinese), art_simplify.convert(chinese), english]
+    words = english.split()
+    if len(words) == 2:
+        names.append(" ".join(reversed(words)))
+    return tuple(dict.fromkeys(names))
 def art_search_queries(title, artist):
     term = artist+" "+title
     if not has_han(term):
         yield from ((term, country) for country in ("SG","US"))
         return
-    traditional = art_traditional.convert(term)
-    simplified = art_simplify.convert(term)
+    aliases = bilingual_artist_variants(artist)
     seen = set()
-    for country, terms in (("SG",(term,traditional,simplified)),("TW",(traditional,term,simplified)),("HK",(traditional,term,simplified)),("US",(term,traditional,simplified))):
+    for country in ("SG","TW","HK","US"):
+        terms = [name+" "+title for name in aliases] + [term]
         for query in terms:
-            pair = (query,country)
-            if pair not in seen:
-                seen.add(pair)
-                yield pair
+            variants = (query, art_traditional.convert(query), art_simplify.convert(query))
+            if country in ("TW","HK"):
+                variants = (variants[1], variants[0], variants[2])
+            for variant in variants:
+                pair = (variant,country)
+                if pair not in seen:
+                    seen.add(pair)
+                    yield pair
 def art_key(title, artist):
     return hashlib.sha256((art_norm(title)+"|"+art_norm(artist)).encode()).hexdigest()
 import re
@@ -442,7 +467,9 @@ def fetch_art(title, artist, key):
     try:
         if (art_dir/(key+".jpg")).is_file():
             return
-        wanted_artist = match_artist(artist)
+        wanted_artists = {match_artist(artist)}
+        wanted_artists.update(match_artist(name) for name in bilingual_artist_variants(artist))
+        print(f"[ART] artist match keys={sorted(wanted_artists)!r}", flush=True)
         wanted_title = match_title(title)
         # Require matching title and full artist credit, including featured credits
         # carried in the catalogue track name. Never accept title-only matches.
@@ -464,7 +491,7 @@ def fetch_art(title, artist, key):
                 title_matches += 1
                 credited = item.get("artistName","")
                 featured = re.search(r"[\(\[]\s*(?:feat\.?|ft\.?|featuring)\s+([^)\]]+)",track_name,re.I)
-                if match_artist(credited)!=wanted_artist and (not featured or match_artist(credited+" "+featured.group(1))!=wanted_artist):
+                if match_artist(credited) not in wanted_artists and (not featured or match_artist(credited+" "+featured.group(1)) not in wanted_artists):
                     continue
                 collection = item.get("collectionName","").casefold()
                 compilation = bool(re.search(r"greatest hits|best of|collection|anthology|various artists|essential",collection))
