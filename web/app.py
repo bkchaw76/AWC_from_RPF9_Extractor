@@ -481,6 +481,22 @@ def lookup_override_art(title, artist, key):
                     os.replace(tmp,art_dir/(key+".jpg"))
                     return True
     return False
+def artwork_title_matches(title, candidate):
+    if match_title(title) == match_title(candidate):
+        return True
+    # Only allow a separate Latin translation alongside an exact Han title.
+    if not has_han(title) or re.search(r"[A-Za-z]", title):
+        return False
+    value = unicodedata.normalize("NFKC", candidate).strip()
+    for pattern in (r"(.+?)\s+([A-Za-z][A-Za-z0-9 .,'’!?&:\-]*)", r"([A-Za-z][A-Za-z0-9 .,'’!?&:\-]*?)\s+(.+)"):
+        m = re.fullmatch(pattern, value)
+        if not m:
+            continue
+        han = m.group(1) if has_han(m.group(1)) else m.group(2)
+        if has_han(han) and not re.search(r"[A-Za-z]", han) and match_title(han) == match_title(title):
+            return True
+    return False
+
 def fetch_art(title, artist, key):
     print(f"[ART] start title={title!r} artist={artist!r}", flush=True)
     failed = False
@@ -509,7 +525,7 @@ def fetch_art(title, artist, key):
             title_matches = 0
             for item in results:
                 track_name = item.get("trackName","")
-                if match_title(track_name)!=wanted_title:
+                if not artwork_title_matches(title, track_name):
                     continue
                 title_matches += 1
                 credited = item.get("artistName","")
