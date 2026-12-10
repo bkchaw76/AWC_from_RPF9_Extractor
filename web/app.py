@@ -357,24 +357,43 @@ def bilingual_artist_variants(artist):
     if len(words) == 2:
         names.append(" ".join(reversed(words)))
     return tuple(dict.fromkeys(names))
+def chinese_credit_parts(value):
+    return [part.strip() for part in re.split(r"\s*(?:&|＆|、|,|，|／|/)\s*|\s+(?:and|with|feat\.?|featuring|ft\.?)\s+", value, flags=re.I) if part.strip()]
+def chinese_credit_aliases(value):
+    parts = chinese_credit_parts(value)
+    return [{match_artist(part), *(match_artist(n) for n in bilingual_artist_variants(part))} for part in parts]
+def chinese_credit_matches(expected, actual):
+    # Require a one-to-one match of all credited singers.
+    if len(expected) != len(actual):
+        return False
+    def assign(i, remaining):
+        if i == len(expected):
+            return True
+        return any(expected[i] & actual[j] and assign(i+1, remaining-{j}) for j in remaining)
+    return assign(0, set(range(len(actual))))
 def art_search_queries(title, artist):
     term = artist+" "+title
     if not has_han(term):
         yield from ((term, country) for country in ("SG","US"))
         return
-    aliases = bilingual_artist_variants(artist)
+    parts = chinese_credit_parts(artist)
+    names = []
+    latin_names = []
+    for part in parts:
+        aliases = bilingual_artist_variants(part)
+        names.append(next((n for n in aliases if has_han(n)), part))
+        latin_names.append(next((n for n in aliases if not has_han(n)), part))
+    chinese = art_traditional.convert(" ".join(names)+" "+title)
+    simplified = art_simplify.convert(chinese)
+    latin = art_traditional.convert(" ".join(latin_names)+" "+title)
     seen = set()
-    for country in ("SG","TW","HK","US"):
-        terms = [name+" "+title for name in aliases] + [term]
-        for query in terms:
-            variants = (query, art_traditional.convert(query), art_simplify.convert(query))
-            if country in ("TW","HK"):
-                variants = (variants[1], variants[0], variants[2])
-            for variant in variants:
-                pair = (variant,country)
-                if pair not in seen:
-                    seen.add(pair)
-                    yield pair
+    for query, country in ((chinese,"TW"),(simplified,"SG"),(chinese,"HK"),(latin,"TW"),(latin,"SG"),(art_traditional.convert(term),"TW"),(chinese,"US")):
+        pair = (query,country)
+        if pair not in seen:
+            seen.add(pair)
+            yield pair
+            if len(seen) >= 6:
+                return
 def art_key(title, artist):
     return hashlib.sha256((art_norm(title)+"|"+art_norm(artist)).encode()).hexdigest()
 import re
@@ -469,6 +488,7 @@ def fetch_art(title, artist, key):
             return
         wanted_artists = {match_artist(artist)}
         wanted_artists.update(match_artist(name) for name in bilingual_artist_variants(artist))
+        chinese_expected = chinese_credit_aliases(artist) if has_han(artist) else None
         print(f"[ART] artist match keys={sorted(wanted_artists)!r}", flush=True)
         wanted_title = match_title(title)
         # Require matching title and full artist credit, including featured credits
@@ -491,7 +511,13 @@ def fetch_art(title, artist, key):
                 title_matches += 1
                 credited = item.get("artistName","")
                 featured = re.search(r"[\(\[]\s*(?:feat\.?|ft\.?|featuring)\s+([^)\]]+)",track_name,re.I)
-                if match_artist(credited) not in wanted_artists and (not featured or match_artist(credited+" "+featured.group(1)) not in wanted_artists):
+                matched = match_artist(credited) in wanted_artists or bool(featured and match_artist(credited+" "+featured.group(1)) in wanted_artists)
+                if not matched and chinese_expected is not None:
+                    actual = credited + (" & "+featured.group(1) if featured else "")
+                    matched = chinese_credit_matches(chinese_expected, chinese_credit_aliases(actual))
+                if not matched:
+                    if chinese_expected is not None:
+                        print(f"[ART] rejected credit track={track_name!r} artist={credited!r}", flush=True)
                     continue
                 collection = item.get("collectionName","").casefold()
                 compilation = bool(re.search(r"greatest hits|best of|collection|anthology|various artists|essential",collection))
