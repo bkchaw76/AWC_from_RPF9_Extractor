@@ -20,7 +20,7 @@ import awc_credits as credits
 import awc_icons as icons
 import awc_dj
 from web import singapore_radio
-from awc_radio import SHAPES, segment_at, _is_show
+from awc_radio import SHAPES, segment_at
 from awc_radio import Schedule, load_index, make_index, cache_dir, extract_track, _tkey, credits_cache_path
 
 GAME = Path(os.getenv("GAME_DIR", "/game"))
@@ -768,33 +768,6 @@ def bulk_export(request: Request):
 def artwork_manager():
     return FileResponse(ROOT / "web/static/artwork.html")
 
-def now_content_type(sched, item, now):
-    start, _end, kind, track, _fin, _fout = item
-    if kind == "song":
-        if _is_show(track):
-            return "talk"
-        offset = now - start
-        if DJ and any(at <= offset < at + line[2] for at, line in sched.voices(item)):
-            return "dj"
-        return "song"
-    if kind not in ("jingle", "talk"):
-        return kind
-
-    # The schedule drops the pool category from each item. Refine the label
-    # only when the recording's matching pools agree on its content type.
-    types = set()
-    for category, pool in sched.pools.items():
-        if not any(pool_kind == kind and candidate is track for pool_kind, candidate, _ in pool):
-            continue
-        if category.startswith(("dj_banter", "showintro", "showoutro")):
-            types.add("dj")
-        elif category in ("promo", "station_promo"):
-            types.add("promo")
-        else:
-            types.add(kind)
-    return types.pop() if len(types) == 1 else kind
-
-
 @app.get("/api/stations/{name}/now")
 def now_playing(name: str):
     if name in singapore_radio.MOUNTS:
@@ -803,7 +776,6 @@ def now_playing(name: str):
     now = time.time()
     with schedule_lock:
         upcoming = sched.items_from(now, 40)
-        content_type = now_content_type(sched, upcoming[0], now)
     start, end, kind, track, _, _ = upcoming[0]
     seg = segment_at(track, max(0, now-start))
     next_song = None
@@ -826,7 +798,7 @@ def now_playing(name: str):
     art = album_art(title, artist) if kind == "song" else None
     if next_song:
         album_art(next_song["title"], next_song["artist"])
-    return {"station": name, "kind": kind, "content_type": content_type, "title": title, "artist": artist,
+    return {"station": name, "kind": kind, "title": title, "artist": artist,
             "start": start, "end": end, "next_song": next_song, "artwork": art}
 
 def track_file(idx, tr):

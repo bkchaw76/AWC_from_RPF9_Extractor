@@ -27,8 +27,7 @@ def now_playing(name, album_art):
         title, artist, updated = _now.get(name, ("", "", 0))
     if time.monotonic() - updated > 180:
         title = artist = ""
-    kind = "song" if title and artist else "live"
-    return {"station": name, "kind": kind, "content_type": kind,
+    return {"station": name, "kind": "song" if title and artist else "live",
             "title": title or name, "artist": artist, "start": None,
             "end": None, "next_song": None,
             "artwork": album_art(title, artist) if title and artist else None}
