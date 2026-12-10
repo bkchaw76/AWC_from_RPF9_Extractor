@@ -19,6 +19,7 @@ os.environ.setdefault("APPDATA", "/cache")
 import awc_credits as credits
 import awc_icons as icons
 import awc_dj
+from web import singapore_radio
 from awc_radio import SHAPES, segment_at
 from awc_radio import Schedule, load_index, make_index, cache_dir, extract_track, _tkey, credits_cache_path
 
@@ -190,10 +191,8 @@ def status():
 def stations():
     with state_lock:
         idx = state["index"]
-    if idx is None:
-        return []
     return [{"name": name, "tracks": len(v.get("songs", []))}
-            for name, v in idx["stations"].items()]
+            for name, v in (idx or {}).get("stations", {}).items()] + singapore_radio.catalog()
 
 def station(name):
     with state_lock:
@@ -543,6 +542,8 @@ def artwork_manager():
 
 @app.get("/api/stations/{name}/now")
 def now_playing(name: str):
+    if name in singapore_radio.MOUNTS:
+        return singapore_radio.now_playing(name, album_art)
     idx, sched = station(name)
     now = time.time()
     with schedule_lock:
@@ -844,6 +845,8 @@ def active_streams():
 
 @app.get("/api/stations/{name}/stream")
 def stream(name: str, codec: str = "mp3", bitrate: int = 0):
+    if name in singapore_radio.MOUNTS:
+        return singapore_radio.stream(name)
     station(name)
     rates = ("128", "192", "256", "384") if codec == "aac" else BITRATES
     rate = str(bitrate) if bitrate else BITRATE
