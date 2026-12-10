@@ -806,7 +806,7 @@ def udp_now_playing(name):
     if name in singapore_radio.MOUNTS:
         # ICY changes also wake the publisher immediately via the listener.
         fields = singapore_radio.now_playing(name, lambda *_: None)
-        return fields["title"], fields["artist"], 1.0
+        return fields["title"], fields["artist"], None, 1.0
     try:
         _, sched = station(name)
     except HTTPException as exc:
@@ -814,11 +814,12 @@ def udp_now_playing(name):
     now = time.time()
     with schedule_lock:
         current, following = sched.items_from(now, 2)
-    start, end, _kind, track, _, _ = current
-    title, artist = current_track_text(track, segment_at(track, max(0, now - start)))
+    start, end, kind, track, _, _ = current
+    segment = segment_at(track, max(0, now - start))
+    title, artist = current_track_text(track, segment)
     boundaries = [end, following[0], *(start + part[0] for part in track.get("m", ()))]
     delay = min((boundary - now for boundary in boundaries if boundary > now), default=1.0)
-    return title, artist, delay
+    return title, artist, (start, kind, segment[0] if segment else None), delay
 
 
 @app.get("/api/stations/{name}/now")

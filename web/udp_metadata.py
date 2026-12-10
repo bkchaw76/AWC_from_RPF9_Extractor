@@ -120,7 +120,7 @@ class MetadataPublisher(asyncio.DatagramProtocol):
                 if fields is None:
                     continue
                 if fields != sub.last or sub.next_refresh <= now:
-                    title, artist = fields
+                    title, artist, _content = fields
                     sub.sequence = (sub.sequence + 1) & 0xFFFFFFFF
                     header = struct.pack("!4sIIHH", b"AWM1", sub.token, sub.sequence, len(title), len(artist))
                     self.transport.sendto(header + title + artist, peer)
@@ -140,8 +140,8 @@ class MetadataPublisher(asyncio.DatagramProtocol):
         for name in stations:
             checked = self.loop.time()
             try:
-                title, artist, delay = self.snapshot(name)
-                fields = text_bytes(title), text_bytes(artist)
+                title, artist, content, delay = self.snapshot(name)
+                fields = text_bytes(title), text_bytes(artist), content
             except (LookupError, OSError, ValueError):
                 fields, delay = None, 1.0
             result.append((name, fields, checked, delay))

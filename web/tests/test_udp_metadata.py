@@ -11,6 +11,7 @@ class UdpMetadataTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.loop = asyncio.get_running_loop()
         self.fields = {"LOVE 972": ("一支独秀", "Show Luo 罗志祥"), "YES 933": ("News Bulletin", "")}
+        self.revision = 0
         self.publisher = udp_metadata.MetadataPublisher(self.snapshot, "127.0.0.0/8")
         transport, _ = await self.loop.create_datagram_endpoint(
             lambda: self.publisher, local_addr=("127.0.0.1", 0))
@@ -24,7 +25,7 @@ class UdpMetadataTest(unittest.IsolatedAsyncioTestCase):
         await self.publisher.close()
 
     def snapshot(self, name):
-        return *self.fields[name], 30.0
+        return *self.fields[name], self.revision, 30.0
 
     async def send(self, command, token, text=b""):
         await self.loop.sock_sendto(self.client, struct.pack("!4sI", command, token) + text, self.address)
@@ -53,6 +54,10 @@ class UdpMetadataTest(unittest.IsolatedAsyncioTestCase):
             # A periodic refresh carries the same text and a new sequence.
             refresh = await self.receive()
             self.assertEqual(refresh, (0xffffffff, 3, "Station Jingle", ""))
+
+            self.revision += 1
+            self.publisher.notify("LOVE 972")
+            self.assertEqual(await self.receive(0.15), (0xffffffff, 4, "Station Jingle", ""))
 
             await self.send(b"AWQ1", 0, b"YES 933")
             self.assertEqual(await self.receive(), (0, 1, "News Bulletin", ""))
