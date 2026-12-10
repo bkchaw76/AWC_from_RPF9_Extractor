@@ -187,7 +187,7 @@ async def start_metadata_udp():
         return
     try:
         networks = os.getenv("RADIO_UDP_ALLOWED_CIDR", "192.168.8.0/24")
-        udp_publisher = MetadataPublisher(udp_now_playing, networks)
+        udp_publisher = MetadataPublisher(udp_now_playing, networks, lambda path: core2_thumbnail(path, 160, "JPEG"))
         await asyncio.get_running_loop().create_datagram_endpoint(
             lambda: udp_publisher, local_addr=("0.0.0.0", 8089))
         singapore_radio.set_metadata_listener(udp_publisher.notify)
@@ -802,11 +802,24 @@ def current_track_text(track, segment):
     return track.get("title", ""), track.get("artist", "")
 
 
+def udp_cached_artwork(title, artist):
+    if not title or not artist:
+        return None
+    key = art_key(title, artist)
+    path = art_dir / (key + ".jpg")
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    identifier = hashlib.sha256(f"{key}:{stat.st_size}:{stat.st_mtime_ns}:160:JPEG:v2".encode()).digest()[:16]
+    return identifier, path
+
+
 def udp_now_playing(name):
     if name in singapore_radio.MOUNTS:
         # ICY changes also wake the publisher immediately via the listener.
         fields = singapore_radio.now_playing(name, lambda *_: None)
-        return fields["title"], fields["artist"], None, 1.0
+        return fields["title"], fields["artist"], None, 1.0, udp_cached_artwork(fields["title"], fields["artist"])
     try:
         _, sched = station(name)
     except HTTPException as exc:
@@ -819,7 +832,8 @@ def udp_now_playing(name):
     title, artist = current_track_text(track, segment)
     boundaries = [end, following[0], *(start + part[0] for part in track.get("m", ()))]
     delay = min((boundary - now for boundary in boundaries if boundary > now), default=1.0)
-    return title, artist, (start, kind, segment[0] if segment else None), delay
+    art = udp_cached_artwork(title, artist) if kind == "song" else None
+    return title, artist, (start, kind, segment[0] if segment else None), min(delay, 3.0), art
 
 
 @app.get("/api/stations/{name}/now")

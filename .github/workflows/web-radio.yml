@@ -1,7 +1,7 @@
 name: Linux Web Radio Build
 on:
   push:
-    branches: [feature/linux-web-radio, feature/core2-udp-metadata]
+    branches: [feature/linux-web-radio, feature/core2-udp-metadata, feature/core2-udp-artwork]
   pull_request:
     paths:
       - 'web/**'
