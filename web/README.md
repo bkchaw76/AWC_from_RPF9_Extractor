@@ -15,6 +15,17 @@ docker compose -f compose.web.yml logs -f
 
 On your phone, open `http://YOUR-N100-IP:8088` on the same LAN.
 
+### Core2 UDP metadata experiment
+
+Use the `feature/core2-udp-metadata` branch with firmware 03.1.21. Compose
+publishes UDP 8089 on `RADIO_UDP_BIND_IP` (default `192.168.8.8`) and accepts
+clients in `RADIO_UDP_ALLOWED_CIDR` (default `192.168.8.0/24`). Set these to
+the server's LAN address and the Core2's subnet if different. Allow UDP 8089
+on the LAN firewall. Keep this port off the public internet. Audio and the
+existing HTTP API stay on TCP 8088. The publisher sends title and artist when
+they change and refreshes subscribed clients every three seconds. It makes
+no artwork lookup for UDP subscribers.
+
 The mounted game directory should contain:
 
 ```text

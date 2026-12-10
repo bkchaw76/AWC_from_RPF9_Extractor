@@ -20,6 +20,7 @@ import awc_credits as credits
 import awc_icons as icons
 import awc_dj
 from web import singapore_radio
+from web.udp_metadata import MetadataPublisher
 from awc_radio import SHAPES, segment_at
 from awc_radio import Schedule, load_index, make_index, cache_dir, extract_track, _tkey, credits_cache_path
 
@@ -174,6 +175,33 @@ def initialize():
 @app.on_event("startup")
 def startup():
     threading.Thread(target=initialize, daemon=True).start()
+
+
+udp_publisher = None
+
+
+@app.on_event("startup")
+async def start_metadata_udp():
+    global udp_publisher
+    if os.getenv("RADIO_UDP_METADATA", "0") != "1":
+        return
+    try:
+        networks = os.getenv("RADIO_UDP_ALLOWED_CIDR", "192.168.8.0/24")
+        udp_publisher = MetadataPublisher(udp_now_playing, networks)
+        await asyncio.get_running_loop().create_datagram_endpoint(
+            lambda: udp_publisher, local_addr=("0.0.0.0", 8089))
+        singapore_radio.set_metadata_listener(udp_publisher.notify)
+        print("[NOW UDP] listening on port 8089", flush=True)
+    except (OSError, ValueError) as exc:
+        udp_publisher = None
+        print(f"[NOW UDP] listener unavailable: {exc}", flush=True)
+
+
+@app.on_event("shutdown")
+async def stop_metadata_udp():
+    if udp_publisher:
+        singapore_radio.set_metadata_listener(None)
+        await udp_publisher.close()
 
 @app.get("/")
 def home():
@@ -768,6 +796,31 @@ def bulk_export(request: Request):
 def artwork_manager():
     return FileResponse(ROOT / "web/static/artwork.html")
 
+def current_track_text(track, segment):
+    if segment and segment[1]:
+        return segment[1], segment[2]
+    return track.get("title", ""), track.get("artist", "")
+
+
+def udp_now_playing(name):
+    if name in singapore_radio.MOUNTS:
+        # ICY changes also wake the publisher immediately via the listener.
+        fields = singapore_radio.now_playing(name, lambda *_: None)
+        return fields["title"], fields["artist"], 1.0
+    try:
+        _, sched = station(name)
+    except HTTPException as exc:
+        raise LookupError(name) from exc
+    now = time.time()
+    with schedule_lock:
+        current, following = sched.items_from(now, 2)
+    start, end, _kind, track, _, _ = current
+    title, artist = current_track_text(track, segment_at(track, max(0, now - start)))
+    boundaries = [end, following[0], *(start + part[0] for part in track.get("m", ()))]
+    delay = min((boundary - now for boundary in boundaries if boundary > now), default=1.0)
+    return title, artist, delay
+
+
 @app.get("/api/stations/{name}/now")
 def now_playing(name: str):
     if name in singapore_radio.MOUNTS:
@@ -793,8 +846,7 @@ def now_playing(name: str):
             if title:
                 next_song = {"title": title, "artist": artist}
                 break
-    title = seg[1] if seg and seg[1] else track.get("title", "")
-    artist = seg[2] if seg and seg[1] else track.get("artist", "")
+    title, artist = current_track_text(track, seg)
     art = album_art(title, artist) if kind == "song" else None
     if next_song:
         album_art(next_song["title"], next_song["artist"])

@@ -17,6 +17,12 @@ MOUNTS = {
 }
 _lock = threading.Lock()
 _now = {}
+_metadata_listener = None
+
+
+def set_metadata_listener(listener):
+    global _metadata_listener
+    _metadata_listener = listener
 
 def catalog():
     return [{"name": name, "tracks": 0, "category": "Singapore Radio",
@@ -39,8 +45,14 @@ def _metadata(name, data):
         return
     value = raw.split(marker, 1)[1].split("';", 1)[0].strip()
     artist, sep, title = value.partition(" - ")
+    pair = (title.strip() if sep else "", artist.strip() if sep else "")
     with _lock:
-        _now[name] = (title.strip() if sep else "", artist.strip() if sep else "", time.monotonic())
+        previous = _now.get(name, ("", "", 0))
+        now = time.monotonic()
+        _now[name] = (*pair, now)
+    listener = _metadata_listener
+    if listener and (previous[:2] != pair or now - previous[2] > 180):
+        listener(name)
 
 def stream(name):
     url = "https://playerservices.streamtheworld.com/api/livestream-redirect/" + MOUNTS[name] + ".aac"

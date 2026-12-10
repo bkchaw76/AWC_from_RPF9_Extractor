@@ -6,6 +6,7 @@ services:
     container_name: awc-radio-web
     ports:
       - "8088:8088"
+      - "${RADIO_UDP_BIND_IP:-192.168.8.8}:8089:8089/udp"
     volumes:
       # Change this to the actual host folder containing audio.rpf.
       - /mnt/nas-downloads/GTA6:/game:ro
@@ -18,4 +19,6 @@ services:
       RADIO_AUTH_PASSWORD: ${RADIO_AUTH_PASSWORD:-}
       RADIO_SESSION_SECRET: ${RADIO_SESSION_SECRET:-}
       RADIO_LOCAL_HOST: ${RADIO_LOCAL_HOST:-192.168.8.8:8088}
+      RADIO_UDP_METADATA: ${RADIO_UDP_METADATA:-1}
+      RADIO_UDP_ALLOWED_CIDR: ${RADIO_UDP_ALLOWED_CIDR:-192.168.8.0/24}
     restart: unless-stopped
