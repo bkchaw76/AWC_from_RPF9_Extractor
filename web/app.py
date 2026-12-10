@@ -295,7 +295,7 @@ def singapore_logo_path(name: str):
 
 @app.get("/api/logo/{name}")
 def logo(name: str, size: int = 0):
-    if size not in (0, 128):
+    if size not in (0, 128, 240):
         raise HTTPException(400, "Unsupported logo size")
     if name in singapore_radio.MOUNTS:
         path = singapore_logo_path(name)
