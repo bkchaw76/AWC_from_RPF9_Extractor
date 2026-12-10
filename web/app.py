@@ -342,6 +342,10 @@ def bilingual_artist_variants(artist):
     # Do not split collaborations or arbitrary mixed-script credits.
     value = unicodedata.normalize("NFKC", artist).strip()
     han = r"[\u3400-\u9fff\U00020000-\U000323af]{2,8}"
+    parenthesized = re.fullmatch(r"("+han+r")\s*\(("+han+r")\)", value)
+    if parenthesized:
+        stage, real = parenthesized.groups()
+        return tuple(dict.fromkeys((art_traditional.convert(stage), art_simplify.convert(stage), art_traditional.convert(real), art_simplify.convert(real))))
     latin = r"[A-Za-z]+(?:[ .'-]+[A-Za-z]+)*"
     match = re.fullmatch(r"("+latin+r")\s+("+han+r")", value)
     if match:
