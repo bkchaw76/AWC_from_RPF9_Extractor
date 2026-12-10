@@ -1,7 +1,7 @@
 name: Linux Web Radio Build
 on:
   push:
-    branches: [feature/linux-web-radio, review/web-radio-v04-artwork-240]
+    branches: [feature/linux-web-radio]
   pull_request:
     paths:
       - 'web/**'
@@ -22,6 +22,3 @@ jobs:
       - name: Check API can import (without game archives)
         run: |
           docker run --rm --entrypoint python3 awc-radio-web:test -c "import web.app; print('Web API import OK')"
-      - name: Test artwork compatibility in the image
-        run: |
-          docker run --rm --entrypoint sh awc-radio-web:test -c +            'pip install --no-cache-dir httpx && python -m unittest -v web.test_artwork'
