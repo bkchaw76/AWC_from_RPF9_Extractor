@@ -1,4 +1,5 @@
 import asyncio
+from bisect import bisect_right
 from contextlib import ExitStack
 from io import BytesIO
 from pathlib import Path
@@ -25,11 +26,10 @@ class UdpArtworkLookupTest(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(stack.close)
         self.directory = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         self.submit = Mock()
-        self.schedule = Mock()
+        self.schedule = Mock(rules=None, pools={}, **{"voices.return_value": []})
         for obj, replacements in (
             (app, dict(art_dir=self.directory, art_pending=set(), art_misses={}, art_errors=set(),
-                       art_pool=Mock(submit=self.submit), udp_artwork_status={}, station=Mock(return_value=(None, self.schedule)),
-                       segment_at=Mock(return_value=None))),
+                       art_pool=Mock(submit=self.submit), udp_artwork_status={}, station=Mock(return_value=(None, self.schedule)))),
             (singapore_radio, dict(_now={SG: (TITLE, ARTIST, time.monotonic())})),
         ):
             for name, value in replacements.items():
@@ -118,3 +118,43 @@ class UdpArtworkLookupTest(unittest.IsolatedAsyncioTestCase):
         singapore_radio._now[SG] = ("News Bulletin", "", time.monotonic())
         self.assertIsNone(app.udp_now_playing(SG)[4])
         self.submit.assert_called_once()
+
+    def test_dj_overlay_and_overlapping_announcement_follow_mixer_timeline(self):
+        song = {"title": TITLE, "artist": ARTIST}
+        announcement = {"title": "This is Vice City FM", "artist": ""}
+        items = [
+            (100.0, 120.0, "song", song, None, None),
+            (119.5, 120.2, "jingle", announcement, None, None),
+            (120.0, 160.0, "song", song, None, None),
+            (160.0, 170.0, "ad", {"title": "", "artist": ""}, None, None),
+        ]
+        starts = [item[0] for item in items]
+        self.schedule.items_from.side_effect = lambda now, count: items[max(0, bisect_right(starts, now) - 1):][:count]
+        self.schedule.pools = {"ident": [("jingle", announcement, frozenset())]}
+        self.schedule.voices.side_effect = lambda item: [(4.0, (0, 0, 2.0))] if item is items[0] else []
+        key = app.art_key(TITLE, ARTIST)
+        (self.directory / (key + ".jpg")).write_bytes(b"\xff\xd8\xff\xd9")
+        with patch.object(app, "DJ", True), patch.object(app.time, "time") as clock:
+            clock.return_value = 103.95
+            self.assertAlmostEqual(app.udp_now_playing(GTA)[3], .05)
+            clock.return_value = 104.0
+            title, artist, identity, delay, art = app.udp_now_playing(GTA)
+            self.assertEqual((title, artist, identity, delay, art), ("DJ Commentary", "", (100.0, "dj", 4.0), 2.0, None))
+            clock.return_value = 106.0
+            self.assertEqual(app.udp_now_playing(GTA)[:2], (TITLE, ARTIST))
+            self.assertIsNotNone(app.udp_now_playing(GTA)[4])
+            clock.return_value = 120.1
+            self.assertEqual(app.udp_now_playing(GTA)[:2], ("This is Vice City FM", ""))
+            self.assertIsNone(app.udp_now_playing(GTA)[4])
+            self.assertEqual(app.now_playing(GTA)["kind"], "announcement")
+            clock.return_value = 120.2
+            self.assertIsNotNone(app.udp_now_playing(GTA)[4])
+
+    def test_title_only_icy_update_wakes_udp_and_clears_artwork(self):
+        listener = Mock()
+        with patch.object(singapore_radio, "_metadata_listener", listener):
+            singapore_radio._metadata(SG, b"StreamTitle='News Bulletin';\0")
+        listener.assert_called_once_with(SG)
+        title, artist, _, _, art = app.udp_now_playing(SG)
+        self.assertEqual((title, artist, art), ("News Bulletin", "", None))
+        self.submit.assert_not_called()
