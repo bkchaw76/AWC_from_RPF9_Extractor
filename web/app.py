@@ -216,7 +216,7 @@ def core2_thumbnail(path, size, fmt):
     from tempfile import NamedTemporaryFile
     path = Path(path)
     stat = path.stat()
-    key = hashlib.sha256(f"{path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:{size}:{fmt}:v1".encode()).hexdigest()
+    key = hashlib.sha256(f"{path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:{size}:{fmt}:v2".encode()).hexdigest()
     directory = Path(os.environ["APPDATA"]) / "core2-thumbnails"
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / (key + (".jpg" if fmt == "JPEG" else ".png"))
@@ -228,6 +228,8 @@ def core2_thumbnail(path, size, fmt):
                 image = ImageOps.contain(image, (size, size), Image.Resampling.LANCZOS)
                 canvas = Image.new(image.mode, (size, size), (0,0,0) if fmt == "JPEG" else (0,0,0,0))
                 canvas.paste(image, ((size-image.width)//2, (size-image.height)//2))
+                if fmt == "PNG" and size == 240:
+                    canvas = canvas.quantize(colors=256, method=Image.Quantize.FASTOCTREE)
                 with NamedTemporaryFile(dir=directory, delete=False) as f:
                     temp = Path(f.name)
                     canvas.save(f, format=fmt, **({"quality":80,"optimize":True} if fmt == "JPEG" else {"optimize":True}))
