@@ -372,11 +372,28 @@ def chinese_credit_matches(expected, actual):
             return True
         return any(expected[i] & actual[j] and assign(i+1, remaining-{j}) for j in remaining)
     return assign(0, set(range(len(actual))))
+def chinese_soundtrack_title(title):
+    # Strip only explicit soundtrack annotations, not recording versions.
+    if not has_han(title):
+        return title
+    value = unicodedata.normalize("NFKC", title)
+    m = re.fullmatch(r"(.+?)\s*\(([^()]*)\)\s*", value)
+    if not m:
+        return title
+    note = art_simplify.convert(m.group(2))
+    if re.search(r"live|acoustic|remix|instrumental|现场|演唱会|混音|伴奏|纯音乐|不插电|翻唱|重录", note, re.I):
+        return title
+    if re.fullmatch(r"(?:电影|电视剧|电视|剧集|影视剧|动画|动漫|网剧)?\s*《[^》]+》\s*(?:[\u3400-\u9fff]{0,8}版)?(?:原创|原声|同名)?(?:主题曲|片头曲|片尾曲|插曲)", note):
+        return m.group(1).strip()
+    return title
+
 def art_search_queries(title, artist):
     term = artist+" "+title
     if not has_han(term):
         yield from ((term, country) for country in ("SG","US"))
         return
+    title = chinese_soundtrack_title(title)
+    term = artist+" "+title
     parts = chinese_credit_parts(artist)
     names = []
     latin_names = []
@@ -482,6 +499,9 @@ def lookup_override_art(title, artist, key):
                     return True
     return False
 def artwork_title_matches(title, candidate):
+    if has_han(title):
+        title = chinese_soundtrack_title(title)
+        candidate = chinese_soundtrack_title(candidate)
     if match_title(title) == match_title(candidate):
         return True
     # Only allow a separate Latin translation alongside an exact Han title.
