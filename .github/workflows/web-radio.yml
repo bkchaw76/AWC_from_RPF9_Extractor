@@ -24,3 +24,5 @@ jobs:
       - name: Check API can import (without game archives)
         run: |
           docker run --rm --entrypoint python3 awc-radio-web:test -c "import web.app; print('Web API import OK')"
+      - name: Check UDP artwork lookup integration
+        run: docker run --rm --entrypoint python3 awc-radio-web:test -m unittest discover -s web/tests -p test_udp_artwork_lookup.py

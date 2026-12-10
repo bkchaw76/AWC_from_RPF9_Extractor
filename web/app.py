@@ -639,9 +639,13 @@ def album_art(title, artist):
     if not title or not artist:
         return None
     key = art_key(title, artist)
-    if (art_dir / (key+".jpg")).is_file():
+    path = art_dir / (key + ".jpg")
+    if path.is_file():
         return "/api/artwork/"+key
     with art_lock:
+        # A worker can finish after the first cache check but before we get the lock.
+        if path.is_file():
+            return "/api/artwork/"+key
         if key not in art_pending and art_misses.get(key,0)<time.monotonic() and len(art_pending)<8:
             art_pending.add(key)
             art_pool.submit(fetch_art,title,artist,key)
@@ -802,24 +806,45 @@ def current_track_text(track, segment):
     return track.get("title", ""), track.get("artist", "")
 
 
-def udp_cached_artwork(title, artist):
-    if not title or not artist:
-        return None
+udp_artwork_status = {}
+
+
+def udp_album_artwork(station_name, title, artist):
+    url = album_art(title, artist)
     key = art_key(title, artist)
+    result = None
     path = art_dir / (key + ".jpg")
-    try:
-        stat = path.stat()
-    except OSError:
-        return None
-    identifier = hashlib.sha256(f"{key}:{stat.st_size}:{stat.st_mtime_ns}:160:JPEG:v2".encode()).digest()[:16]
-    return identifier, path
+    if url:
+        try:
+            stat = path.stat()
+            identifier = hashlib.sha256(f"{key}:{stat.st_size}:{stat.st_mtime_ns}:160:JPEG:v2".encode()).digest()[:16]
+            result = identifier, path
+            status = "cache-hit"
+        except OSError:
+            status = "unavailable cache-file-missing"
+    else:
+        with art_lock:
+            if key in art_pending:
+                status = "pending"
+            elif art_misses.get(key, 0) > time.monotonic():
+                status = "unavailable negative-cache"
+            elif len(art_pending) >= 8:
+                status = "pending queue-full"
+            else:
+                status = "pending cache-update"
+    if udp_artwork_status.get(station_name) != (key, status):
+        udp_artwork_status[station_name] = key, status
+        print(f"[ART UDP] {status} station={station_name!r} key={key} title={title!r} artist={artist!r}", flush=True)
+    return result
 
 
 def udp_now_playing(name):
     if name in singapore_radio.MOUNTS:
         # ICY changes also wake the publisher immediately via the listener.
-        fields = singapore_radio.now_playing(name, lambda *_: None)
-        return fields["title"], fields["artist"], None, 1.0, udp_cached_artwork(fields["title"], fields["artist"])
+        fields = singapore_radio.now_playing(name, lambda title, artist: udp_album_artwork(name, title, artist))
+        if fields["kind"] != "song":
+            udp_artwork_status.pop(name, None)
+        return fields["title"], fields["artist"], None, 1.0, fields["artwork"]
     try:
         _, sched = station(name)
     except HTTPException as exc:
@@ -832,7 +857,11 @@ def udp_now_playing(name):
     title, artist = current_track_text(track, segment)
     boundaries = [end, following[0], *(start + part[0] for part in track.get("m", ()))]
     delay = min((boundary - now for boundary in boundaries if boundary > now), default=1.0)
-    art = udp_cached_artwork(title, artist) if kind == "song" else None
+    art = None
+    if kind == "song" and title and artist:
+        art = udp_album_artwork(name, title, artist)
+    else:
+        udp_artwork_status.pop(name, None)
     return title, artist, (start, kind, segment[0] if segment else None), min(delay, 3.0), art
 
 

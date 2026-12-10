@@ -160,6 +160,8 @@ class MetadataPublisher(asyncio.DatagramProtocol):
                     if sub.artwork:
                         header += (art[0] if art else NO_ART) + struct.pack("!I", sub.track)
                     self.transport.sendto(header + title + artist, peer)
+                    if sub.artwork and art and (sub.last is None or art != sub.last[3]):
+                        print(f"[ART UDP] published station={sub.station!r} id={art[0].hex()} peer={peer}", flush=True)
                     sub.last = fields
                     sub.next_refresh = now + REFRESH
                 deadlines.append(sub.next_refresh)
