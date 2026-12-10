@@ -245,6 +245,8 @@ SINGAPORE_LOGO_FILES = {
     "987": "987.png",
     "Symphony 924": "symphony-924.png",
     "YES 933": "yes-933.png",
+    "CAPITAL 958": "capital-958.png",
+    "LOVE 972": "love-972.png",
 }
 SINGAPORE_LOGO_DIR = Path(os.environ["APPDATA"]) / "singapore-logos"
 SINGAPORE_LOGO_SOURCE = "https://raw.githubusercontent.com/bkchaw76/AWC-Radio-M5Stack/main/"
