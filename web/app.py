@@ -516,8 +516,7 @@ def fetch_art(title, artist, key):
                     actual = credited + (" & "+featured.group(1) if featured else "")
                     matched = chinese_credit_matches(chinese_expected, chinese_credit_aliases(actual))
                 if not matched:
-                    if chinese_expected is not None:
-                        print(f"[ART] rejected credit track={track_name!r} artist={credited!r}", flush=True)
+                    print(f"[ART] rejected credit track={track_name!r} artist={credited!r}", flush=True)
                     continue
                 collection = item.get("collectionName","").casefold()
                 compilation = bool(re.search(r"greatest hits|best of|collection|anthology|various artists|essential",collection))
