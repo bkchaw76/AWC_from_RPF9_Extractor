@@ -237,19 +237,78 @@ def core2_thumbnail(path, size, fmt):
                 temp.unlink(missing_ok=True)
     return target
 
+# User-supplied official logos are hosted in the companion Core2 repository.
+# Keep a persistent local copy to avoid fetching images during playback.
+SINGAPORE_LOGO_FILES = {
+    "CLASS 95": "class-95.png",
+    "GOLD 905": "gold-905.png",
+    "987": "987.png",
+    "Symphony 924": "symphony-924.png",
+    "YES 933": "yes-933.png",
+}
+SINGAPORE_LOGO_DIR = Path(os.environ["APPDATA"]) / "singapore-logos"
+SINGAPORE_LOGO_SOURCE = "https://raw.githubusercontent.com/bkchaw76/AWC-Radio-M5Stack/main/"
+singapore_logo_lock = threading.Lock()
+
+def singapore_logo_path(name: str):
+    filename = SINGAPORE_LOGO_FILES.get(name)
+    if not filename:
+        return None
+    from urllib.request import urlopen, Request as URLRequest
+    from tempfile import NamedTemporaryFile
+    from PIL import Image
+    target = SINGAPORE_LOGO_DIR / filename
+    with singapore_logo_lock:
+        if target.is_file():
+            try:
+                with Image.open(target) as image:
+                    image.verify()
+                return target
+            except (OSError, ValueError):
+                target.unlink(missing_ok=True)
+        SINGAPORE_LOGO_DIR.mkdir(parents=True, exist_ok=True)
+        temp = None
+        try:
+            request = URLRequest(SINGAPORE_LOGO_SOURCE + filename, headers={"User-Agent": "AWC-Radio/1.0"})
+            with urlopen(request, timeout=8) as response:
+                if response.status != 200:
+                    raise OSError("Logo download failed")
+                data = response.read(256 * 1024 + 1)
+            if not data or len(data) > 256 * 1024:
+                raise OSError("Invalid logo download size")
+            with NamedTemporaryFile(dir=SINGAPORE_LOGO_DIR, suffix=".png", delete=False) as output:
+                temp = Path(output.name)
+                output.write(data)
+            with Image.open(temp) as image:
+                if image.format != "PNG" or image.width > 2048 or image.height > 2048:
+                    raise OSError("Invalid PNG logo")
+                image.verify()
+            os.replace(temp, target)
+            return target
+        except (OSError, ValueError):
+            return None
+        finally:
+            if temp is not None:
+                temp.unlink(missing_ok=True)
+
 @app.get("/api/logo/{name}")
 def logo(name: str, size: int = 0):
-    with state_lock:
-        idx = state["index"]
-    if idx is None:
-        raise HTTPException(503, "Indexing")
-    if name not in idx["stations"] and name not in idx.get("podcasts", {}):
-        raise HTTPException(404, "Unknown station or podcast")
-    path = icons.icon_path(name)
-    if not path:
-        raise HTTPException(404, "Logo not found")
     if size not in (0, 128):
         raise HTTPException(400, "Unsupported logo size")
+    if name in singapore_radio.MOUNTS:
+        path = singapore_logo_path(name)
+        if path is None:
+            raise HTTPException(404, "Logo not available")
+    else:
+        with state_lock:
+            idx = state["index"]
+        if idx is None:
+            raise HTTPException(503, "Indexing")
+        if name not in idx["stations"] and name not in idx.get("podcasts", {}):
+            raise HTTPException(404, "Unknown station or podcast")
+        path = icons.icon_path(name)
+        if not path:
+            raise HTTPException(404, "Logo not found")
     if size:
         path = core2_thumbnail(path, size, "PNG")
     return FileResponse(path, media_type="image/png")
