@@ -53,8 +53,20 @@ def _metadata(name, data):
     listener = _metadata_listener
     if listener and (previous[:2] != pair or now - previous[2] > 180):
         listener(name)
+    return pair
 
-def stream(name):
+def _text_marker(pair):
+    # After each negotiated audio interval, a zero length means no change.
+    # Otherwise send two lengths followed by title and artist. Two zero field
+    # lengths explicitly select the station-name fallback.
+    if pair is None:
+        return b"\0"
+    title, artist = (value.replace("\0", "").encode()[:112].decode(errors="ignore").encode()
+                     for value in pair)
+    return bytes((2 + len(title) + len(artist), len(title), len(artist))) + title + artist
+
+
+def stream(name, *, positioned_text=False):
     url = "https://playerservices.streamtheworld.com/api/livestream-redirect/" + MOUNTS[name] + ".aac"
     try:
         upstream = urlopen(Request(url, headers={"Icy-MetaData": "1", "User-Agent": "AWC-Radio/1.0"}), timeout=10)
@@ -86,12 +98,17 @@ def stream(name):
                     size = upstream.read(1)
                     if not size:
                         return
+                    pair = None
                     if size[0]:
                         data = upstream.read(size[0] * 16)
                         if len(data) != size[0] * 16:
                             return
-                        _metadata(name, data)
+                        pair = _metadata(name, data)
+                    if positioned_text:
+                        yield _text_marker(pair)
         finally:
             upstream.close()
-    return StreamingResponse(chunks(), media_type=mime,
-        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+    headers = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+    if positioned_text:
+        headers["X-AWC-ICY-Interval"] = str(interval)
+    return StreamingResponse(chunks(), media_type=mime, headers=headers)

@@ -1170,9 +1170,9 @@ def active_streams():
                 for hub in hubs.values() if not hub.stop.is_set()]
 
 @app.get("/api/stations/{name}/stream")
-def stream(name: str, codec: str = "mp3", bitrate: int = 0):
+def stream(name: str, codec: str = "mp3", bitrate: int = 0, awc_icy: str = ""):
     if name in singapore_radio.MOUNTS:
-        return singapore_radio.stream(name)
+        return singapore_radio.stream(name, positioned_text=awc_icy == "1")
     station(name)
     rates = ("128", "192", "256", "384") if codec == "aac" else BITRATES
     rate = str(bitrate) if bitrate else BITRATE
