@@ -15,16 +15,26 @@ docker compose -f compose.web.yml logs -f
 
 On your phone, open `http://YOUR-N100-IP:8088` on the same LAN.
 
-### Core2 UDP metadata experiment
+### Routed LAN clients
 
-Use the `feature/core2-udp-metadata` branch with firmware 03.1.21. Compose
-publishes UDP 8089 on `RADIO_UDP_BIND_IP` (default `192.168.8.8`) and accepts
-clients in `RADIO_UDP_ALLOWED_CIDR` (default `192.168.8.0/24`). Set these to
-the server's LAN address and the Core2's subnet if different. Allow UDP 8089
-on the LAN firewall. Keep this port off the public internet. Audio and the
-existing HTTP API stay on TCP 8088. The publisher sends title and artist when
-they change and refreshes subscribed clients every three seconds. It makes
-no artwork lookup for UDP subscribers.
+Use `http://192.168.8.8:8088` for the catalogue, radio streams, metadata and
+Singapore positioned text. Use UDP 8089 on the same server for Now Playing and
+on-demand artwork. Both allowlists default to the following IPv4 networks.
+
+```dotenv
+RADIO_HTTP_ALLOWED_CIDR=192.168.8.0/24,192.168.30.0/24,192.168.40.0/24
+RADIO_UDP_ALLOWED_CIDR=192.168.8.0/24,192.168.30.0/24,192.168.40.0/24
+RADIO_UDP_BIND_IP=192.168.8.8
+RADIO_LOCAL_HOST=192.168.8.8:8088
+RADIO_UDP_METADATA=1
+```
+
+Remove or update old single-subnet overrides in Compose and .env. Rebuild
+and recreate the service after changing the build context or environment.
+Permit TCP 8088 and UDP 8089 from these networks with stateful return traffic.
+Route between VLANs without source NAT so the container sees the original
+client IP and UDP source port. Keep public proxy authentication and firewall
+rules in place. A forwarded request never qualifies for the local exemption.
 
 The mounted game directory should contain:
 
@@ -49,7 +59,7 @@ Only `audio.rpf` is essential for the initial scan. `data.rpf` adds episode and 
 
 **Experimental / untested with actual game data.** The initial stream follows the scheduled recording sequentially, but does **not** yet reproduce overlapping crossfades, ducking, DJ voice overlays, or music beds. There can be gaps between tracks. Podcast and on-demand pages are not implemented. Concurrent listeners each start their own FFmpeg process. The whole station archive is not pre-extracted.
 
-No user authentication or TLS is included. Use only on a trusted LAN or behind a protected HTTPS reverse proxy / VPN; **do not forward port 8088 to the public internet**. Keep game archives and extracted game audio private, and do not redistribute them.
+Set RADIO_AUTH_PASSWORD and a RADIO_SESSION_SECRET of at least 32 characters for remote authentication. Without authentication, direct HTTP is limited to allowed IPv4 clients and local loopback. TLS requires a reverse proxy. Use only on a trusted LAN or behind a protected HTTPS reverse proxy / VPN; **do not forward port 8088 to the public internet**. Keep game archives and extracted game audio private, and do not redistribute them.
 
 ## Endpoints
 

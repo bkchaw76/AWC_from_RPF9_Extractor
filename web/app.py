@@ -1,5 +1,6 @@
 """Experimental headless web radio player using upstream AWC's indexing and schedules."""
 import asyncio
+import ipaddress
 import queue
 import json
 import os
@@ -56,6 +57,9 @@ AUTH_PASSWORD = os.getenv("RADIO_AUTH_PASSWORD", "")
 AUTH_USER = os.getenv("RADIO_AUTH_USER", "awcradio")
 AUTH_KEY = os.getenv("RADIO_SESSION_SECRET", "")
 LOCAL_HOST = os.getenv("RADIO_LOCAL_HOST", "192.168.8.8:8088")
+DEFAULT_LAN_CIDRS = "192.168.8.0/24,192.168.30.0/24,192.168.40.0/24"
+HTTP_NETWORKS = tuple(ipaddress.IPv4Network(cidr.strip()) for cidr in
+                      os.getenv("RADIO_HTTP_ALLOWED_CIDR", DEFAULT_LAN_CIDRS).split(","))
 SESSION_AGE = 30 * 86400
 if AUTH_PASSWORD and len(AUTH_KEY) < 32:
     raise RuntimeError("RADIO_SESSION_SECRET must contain at least 32 characters")
@@ -74,16 +78,35 @@ def valid_session(token):
     except (ValueError, TypeError):
         return False
 LOGIN = """<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#11131b"><title>VI Radio Login</title><style>body{background:#11131b;color:white;font:17px system-ui;display:grid;place-items:center;min-height:90vh}form{width:min(85vw,340px)}input,button{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;border-radius:9px;font:inherit}button{background:#e9ad60;border:0}h1{color:#e9ad60}</style><form method="post" action="/login"><h1>VI RADIO</h1><p>Sign in to your radio</p><input name="username" autocomplete="username" placeholder="Username" required><input name="password" type="password" autocomplete="current-password" placeholder="Password" required><button>Sign in for 30 days</button></form></html>"""
+PROXY_HEADERS = ("x-awc-remote", "x-forwarded-for", "forwarded")
+
+
+def direct_lan(request, *, allow_loopback=False):
+    # Forwarding headers never grant LAN privileges, even from a trusted proxy.
+    if not request.client or any(h in request.headers for h in PROXY_HEADERS):
+        return False
+    if allow_loopback and request.client.host in ("127.0.0.1", "::1"):
+        return True
+    try:
+        peer = ipaddress.IPv4Address(request.client.host)
+    except ValueError:
+        return False
+    return any(peer in network for network in HTTP_NETWORKS)
+
+
+def local_request(request):
+    return request.headers.get("host", "").lower() == LOCAL_HOST.lower() and direct_lan(request)
+
+
 @app.middleware("http")
 async def remote_auth(request: Request, call_next):
     if not AUTH_PASSWORD:
-        return await call_next(request)
-    # NPM must overwrite X-AWC-Remote on every public request.
-    local = (request.headers.get("host","").lower() == LOCAL_HOST.lower()
-             and not request.headers.get("x-awc-remote")
-             and not request.headers.get("x-forwarded-for")
-             and not request.headers.get("forwarded"))
-    if local:
+        # Keep local health checks available without exposing anonymous HTTP
+        # to every routed network when remote authentication is disabled.
+        if direct_lan(request, allow_loopback=True):
+            return await call_next(request)
+        return JSONResponse({"detail": "LAN access required"}, status_code=403)
+    if local_request(request):
         return await call_next(request)
     path = request.url.path
     if path in ("/icon.svg", "/manifest.webmanifest"):
@@ -186,7 +209,7 @@ async def start_metadata_udp():
     if os.getenv("RADIO_UDP_METADATA", "0") != "1":
         return
     try:
-        networks = os.getenv("RADIO_UDP_ALLOWED_CIDR", "192.168.8.0/24")
+        networks = os.getenv("RADIO_UDP_ALLOWED_CIDR", DEFAULT_LAN_CIDRS)
         udp_publisher = MetadataPublisher(udp_now_playing, networks, lambda path: core2_thumbnail(path, 160, "JPEG"))
         await asyncio.get_running_loop().create_datagram_endpoint(
             lambda: udp_publisher, local_addr=("0.0.0.0", 8089))
@@ -698,9 +721,7 @@ def bulk_save(results):
     tmp.write_text(json.dumps(results,ensure_ascii=False))
     os.replace(tmp,bulk_results)
 def local_art_admin(request):
-    if (request.headers.get("host","").lower()!=LOCAL_HOST.lower()
-        or any(request.headers.get(h) for h in ("x-awc-remote","x-forwarded-for","forwarded"))
-        or request.headers.get("origin")!="http://"+LOCAL_HOST):
+    if not local_request(request) or request.headers.get("origin") != "http://" + LOCAL_HOST:
         raise HTTPException(403,"Artwork management requires local access")
 def bulk_run(items, retry):
     results = bulk_load()
@@ -768,7 +789,7 @@ def bulk_control(action: str, request: Request, station: str="all"):
     return {"ok":True}
 @app.get("/api/artwork-manager/export")
 def bulk_export(request: Request):
-    if request.headers.get("host","").lower()!=LOCAL_HOST.lower() or any(request.headers.get(h) for h in ("x-awc-remote","x-forwarded-for","forwarded")):
+    if not local_request(request):
         raise HTTPException(403,"Local access required")
     from io import BytesIO
     from starlette.background import BackgroundTask
