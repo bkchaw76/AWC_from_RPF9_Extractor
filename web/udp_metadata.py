@@ -44,10 +44,23 @@ class Subscriber:
     artwork: bool = False
     credit: tuple | None = None
     track: int = 0
+    # Only the subscriber that sent this playback token sees the override.
+    cue_title: str = ""
+    cue_artist: str = ""
+
+    @property
+    def lookup(self):
+        if self.cue_title and self.cue_artist:
+            return self.station, self.cue_title, self.cue_artist
+        return self.station
 
 
 class MetadataPublisher(asyncio.DatagramProtocol):
-    def __init__(self, snapshot, allowed_networks, thumbnail=None):
+    def __init__(self, snapshot, allowed_networks, thumbnail=None, *,
+                 singapore_stations=(), cue_art=None):
+        self.singapore_stations = frozenset(singapore_stations)
+        self.cue_art = cue_art
+        self.cue_times = OrderedDict()
         self.snapshot = snapshot
         self.networks = tuple(ipaddress.IPv4Network(net.strip()) for net in allowed_networks.split(","))
         self.loop = asyncio.get_running_loop()
@@ -77,8 +90,40 @@ class MetadataPublisher(asyncio.DatagramProtocol):
         self.dirty.add(station)
         self.changed.set()
 
+    def playback_field(self, data, peer, sub, token, now):
+        # AWS1, current subscription token, field (0 title / 1 artist), UTF-8.
+        # Fit both .56 fields without raising the existing 135-byte UDP limit.
+        if (not self.cue_art or not sub or not sub.active or not sub.artwork
+                or sub.token != token or sub.station not in self.singapore_stations
+                or not 10 <= len(data) <= 121 or data[8] > 1):
+            return
+        field = "cue_artist" if data[8] else "cue_title"
+        if getattr(sub, field):
+            return  # immutable per token, including delayed duplicates
+        try:
+            value = data[9:].decode("utf-8")
+        except UnicodeDecodeError:
+            return
+        if not value.strip() or any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in value):
+            return
+        if sub.cue_artist or sub.cue_title:
+            # Limit client-triggered searches independently of the eight-job
+            # shared lookup pool. Renewal and retransmit never consume a slot.
+            ip = peer[0]
+            times = [t for t in self.cue_times.get(ip, ()) if now - t < 10]
+            if len(times) >= 8:
+                return
+            self.cue_times[ip] = times + [now]
+            self.cue_times.move_to_end(ip)
+            if len(self.cue_times) > MAX_PEERS:
+                self.cue_times.popitem(last=False)
+            sub.last = sub.credit = None
+            sub.next_refresh = 0.0
+            self.changed.set()
+        setattr(sub, field, value)
+
     def datagram_received(self, data, peer):
-        if not 8 <= len(data) <= 135 or data[:4] not in (b"AWQ1", b"AWQ2", b"AWX1", b"AWR1"):
+        if not 8 <= len(data) <= 135 or data[:4] not in (b"AWQ1", b"AWQ2", b"AWX1", b"AWR1", b"AWS1"):
             return
         address = ipaddress.IPv4Address(peer[0])
         if address.is_multicast or not any(address in net for net in self.networks):
@@ -89,6 +134,9 @@ class MetadataPublisher(asyncio.DatagramProtocol):
         if subscriber and subscriber.expires <= now:
             del self.peers[peer]
             subscriber = None
+        if data[:4] == b"AWS1":
+            self.playback_field(data, peer, subscriber, token, now)
+            return
         if data[:4] == b"AWR1":
             if len(data) == ART_REQUEST.size and subscriber and subscriber.active and subscriber.artwork:
                 _, _, identifier, nonce, index = ART_REQUEST.unpack(data)
@@ -131,7 +179,7 @@ class MetadataPublisher(asyncio.DatagramProtocol):
             now = self.loop.time()
             self.peers = {peer: sub for peer, sub in self.peers.copy().items() if sub.expires > now}
             dirty, self.dirty = self.dirty, set()
-            stations = {sub.station for sub in self.peers.values() if sub.active}
+            stations = {sub.lookup for sub in self.peers.values() if sub.active}
             cache = {name: entry for name, entry in cache.items() if name in stations and name not in dirty}
             missing = tuple(name for name in stations if name not in cache or cache[name][1] <= now)
             if missing:
@@ -142,9 +190,9 @@ class MetadataPublisher(asyncio.DatagramProtocol):
 
             deadlines = [sub.expires for sub in self.peers.values()]
             for peer, sub in self.peers.copy().items():
-                if not sub.active or sub.expires <= now or sub.station not in cache:
+                if not sub.active or sub.expires <= now or sub.lookup not in cache:
                     continue
-                fields, deadline = cache[sub.station]
+                fields, deadline = cache[sub.lookup]
                 deadlines.append(deadline)
                 if fields is None:
                     continue
@@ -179,7 +227,14 @@ class MetadataPublisher(asyncio.DatagramProtocol):
         for name in stations:
             checked = self.loop.time()
             try:
-                title, artist, content, delay, *art = self.snapshot(name)
+                if isinstance(name, tuple):
+                    # Never change singapore_radio._now or the station-wide
+                    # snapshot. This work runs on the existing snapshot worker.
+                    station, title, artist = name
+                    content, delay = None, 1.0
+                    art = [self.cue_art(station, title, artist)]
+                else:
+                    title, artist, content, delay, *art = self.snapshot(name)
                 fields = text_bytes(title), text_bytes(artist), content, art[0] if art else None
             except (LookupError, OSError, ValueError):
                 fields, delay = None, 1.0

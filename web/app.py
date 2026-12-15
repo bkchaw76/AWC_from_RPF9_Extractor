@@ -187,7 +187,10 @@ async def start_metadata_udp():
         return
     try:
         networks = os.getenv("RADIO_UDP_ALLOWED_CIDR", "192.168.8.0/24")
-        udp_publisher = MetadataPublisher(udp_now_playing, networks, lambda path: core2_thumbnail(path, 160, "JPEG"))
+        udp_publisher = MetadataPublisher(
+            udp_now_playing, networks, lambda path: core2_thumbnail(path, 160, "JPEG"),
+            singapore_stations=singapore_radio.MOUNTS,
+            cue_art=lambda name, title, artist: udp_album_artwork(name, title, artist, record=False))
         await asyncio.get_running_loop().create_datagram_endpoint(
             lambda: udp_publisher, local_addr=("0.0.0.0", 8089))
         singapore_radio.set_metadata_listener(udp_publisher.notify)
@@ -809,7 +812,7 @@ def current_track_text(track, segment):
 udp_artwork_status = {}
 
 
-def udp_album_artwork(station_name, title, artist):
+def udp_album_artwork(station_name, title, artist, *, record=True):
     url = album_art(title, artist)
     key = art_key(title, artist)
     result = None
@@ -832,7 +835,7 @@ def udp_album_artwork(station_name, title, artist):
                 status = "pending queue-full"
             else:
                 status = "pending cache-update"
-    if udp_artwork_status.get(station_name) != (key, status):
+    if record and udp_artwork_status.get(station_name) != (key, status):
         udp_artwork_status[station_name] = key, status
         print(f"[ART UDP] {status} station={station_name!r} key={key} title={title!r} artist={artist!r}", flush=True)
     return result
